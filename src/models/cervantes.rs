@@ -4,7 +4,7 @@ use crate::math::{sd_capsule, sd_ellipsoid, sd_round_cone, smin, ssub, Vec3};
 use crate::mesh::{extract_surface_net, Material, Mesh, Vertex};
 use crate::model::AsciiModel;
 
-/// Procedural 3D sculpture of Miguel de Cervantes wearing a 16-pleat Spanish Golden Age ruff (gorguera).
+/// Procedural 3D sculpture of Miguel de Cervantes wearing a tight 22-pleat Golden Age ruff (gorguera).
 pub struct CervantesModel;
 
 impl AsciiModel for CervantesModel {
@@ -224,8 +224,8 @@ fn cervantes_body_sdf(p: Vec3) -> f32 {
     );
     let torso_core = sd_ellipsoid(
         p,
-        Vec3::new(0.0, -0.84, -0.06),
-        Vec3::new(0.98, 0.56, 0.47),
+        Vec3::new(0.0, -0.90, -0.06),
+        Vec3::new(0.98, 0.52, 0.46),
     );
     let bust_cut = -(p.y + 1.12 - 0.20 * (p.x * p.x));
     let doublet = ssub(torso_core, -bust_cut, 0.04);
@@ -338,35 +338,45 @@ fn classify_body_material(p: Vec3) -> Material {
     Material::Skin
 }
 
-/// Evaluates a point on the mid-surface of the polar-sinusoidal pleated ruff (gorguera).
+/// Evaluates a point on the mid-surface of the tight, cupped 22-pleat Spanish ruff (gorguera).
+/// Combines a sinusoidal vertical wave with a double-frequency radial ripple so each flute forms
+/// the characteristic Golden Age figure-8 loop around the neck.
 #[inline]
 fn ruff_surface_point(radial_t: f32, theta: f32, vertical_offset: f32) -> Vec3 {
-    const PLEAT_COUNT: f32 = 16.0;
+    const PLEAT_COUNT: f32 = 22.0;
     const R_INNER: f32 = 0.23;
-    const R_OUTER: f32 = 0.88;
+    const R_OUTER: f32 = 0.67;
 
+    let phase = PLEAT_COUNT * theta;
     let base_r = R_INNER + radial_t * (R_OUTER - R_INNER);
-    let r = base_r * (1.0 + 0.045 * radial_t * (2.0 * PLEAT_COUNT * theta).cos());
-    let x = r * 1.06 * theta.sin();
-    let z = -0.03 + r * 0.96 * theta.cos();
+    // Double-frequency radial pinch paired with single-frequency vertical wave yields figure-8 flutes.
+    let radial_pinch = 1.0 + 0.068 * radial_t.powf(0.75) * (2.0 * phase).cos();
+    let r = base_r * radial_pinch;
 
-    let tilt_y = -0.35 - 0.24 * (base_r - R_INNER) * theta.cos() - 0.06 * radial_t * radial_t;
-    let amplitude = 0.020 + 0.098 * radial_t.powf(0.85);
-    let pleat_wave = amplitude * (PLEAT_COUNT * theta).sin();
-    let y = tilt_y + pleat_wave + vertical_offset;
+    let x = r * 1.08 * theta.sin();
+    let z = -0.02 + r * 0.96 * theta.cos();
+
+    // Cupped collar plane: dips snugly under the goatee in front and rises behind the ears/nape.
+    let cup_y = -0.15 - 0.13 * theta.cos() + radial_t * (0.04 - 0.14 * theta.cos());
+    let pleat_amp = 0.018 + 0.056 * radial_t.powf(0.75);
+    let pleat_wave = pleat_amp * phase.sin();
+
+    // Slight radial thickening toward the starched outer rim keeps the fluted collar band continuous.
+    let rim_flare = 0.016 * radial_t * phase.cos().abs();
+    let y = cup_y + pleat_wave + vertical_offset * (1.0 + 0.45 * radial_t) + rim_flare;
 
     Vec3::new(x, y, z)
 }
 
-/// Generates a closed volumetric triangle mesh for the pleated ruff with analytical normals.
+/// Generates a high-resolution closed mesh for the 22-pleat ruff with deep flute shading and figure-8 rim.
 fn build_pleated_ruff_mesh(mesh: &mut Mesh) {
-    const ANGULAR_STEPS: usize = 224;
-    const RADIAL_STEPS: usize = 18;
-    const HALF_THICKNESS: f32 = 0.032;
-    const PLEAT_COUNT: f32 = 16.0;
+    const ANGULAR_STEPS: usize = 352;
+    const RADIAL_STEPS: usize = 20;
+    const HALF_THICKNESS: f32 = 0.025;
+    const PLEAT_COUNT: f32 = 22.0;
 
-    let d_r = 0.004_f32;
-    let d_t = 0.004_f32;
+    let d_r = 0.003_f32;
+    let d_t = 0.003_f32;
 
     let build_layer = |mesh: &mut Mesh, offset: f32, flip_normal: bool| {
         let base_idx = mesh.vertices.len();
@@ -386,8 +396,11 @@ fn build_pleated_ruff_mesh(mesh: &mut Mesh) {
                 }
 
                 let wave = (PLEAT_COUNT * theta).sin();
-                let trough_factor = if flip_normal { -wave } else { wave };
-                let ao = (0.52 + 0.16 * t + 0.28 * trough_factor).clamp(0.28, 1.0);
+                let crease_factor = if flip_normal { -wave } else { wave };
+                // Keep hollow flutes shaded enough to separate pleats without breaking the white collar band.
+                let chin_shadow = 1.0 - 0.24 * (1.0 - t).powf(1.6) * theta.cos().max(0.0).powf(2.0);
+                let flute_ao = (0.50 + 0.20 * t + 0.30 * crease_factor).clamp(0.32, 1.0);
+                let ao = (flute_ao * chin_shadow).clamp(0.28, 1.0);
 
                 mesh.vertices.push(Vertex {
                     pos,
@@ -416,35 +429,62 @@ fn build_pleated_ruff_mesh(mesh: &mut Mesh) {
     build_layer(mesh, HALF_THICKNESS, false);
     build_layer(mesh, -HALF_THICKNESS, true);
 
+    // Outer pleated rim: 3 vertical rings for a crisp rounded linen lip facing the viewer.
     let rim_base = mesh.vertices.len();
     for a_i in 0..ANGULAR_STEPS {
         let theta = 2.0 * PI * (a_i as f32) / (ANGULAR_STEPS as f32);
+        let phase = PLEAT_COUNT * theta;
         let top_p = ruff_surface_point(1.0, theta, HALF_THICKNESS);
+        let mid_p = ruff_surface_point(1.0, theta, 0.0);
         let bot_p = ruff_surface_point(1.0, theta, -HALF_THICKNESS);
-        let outward = Vec3::new(theta.sin(), 0.08, theta.cos()).normalize();
-        mesh.vertices.push(Vertex {
-            pos: top_p,
-            normal: outward,
-            ao: 0.98,
-            material: Material::Ruff,
-            part: 0,
-        });
-        mesh.vertices.push(Vertex {
-            pos: bot_p,
-            normal: outward,
-            ao: 0.90,
-            material: Material::Ruff,
-            part: 0,
-        });
+
+        // Modulate rim normal horizontally with pleat slope to catch studio highlights along every fold.
+        let side_tilt = 0.42 * phase.cos();
+        let radial_out = Vec3::new(theta.sin(), 0.06, theta.cos());
+        let tangent = Vec3::new(theta.cos(), 0.0, -theta.sin());
+        let rim_norm = radial_out.add(tangent.scale(side_tilt)).normalize();
+
+        let rim_ao_top = (0.72 + 0.28 * phase.sin()).clamp(0.32, 1.0);
+        let rim_ao_mid = (0.64 + 0.34 * (2.0 * phase).cos().abs()).clamp(0.28, 1.0);
+        let rim_ao_bot = (0.58 + 0.28 * (-phase.sin())).clamp(0.24, 0.96);
+
+        mesh.vertices.push(Vertex { pos: top_p, normal: rim_norm, ao: rim_ao_top, material: Material::Ruff, part: 0 });
+        mesh.vertices.push(Vertex { pos: mid_p, normal: rim_norm, ao: rim_ao_mid, material: Material::Ruff, part: 0 });
+        mesh.vertices.push(Vertex { pos: bot_p, normal: rim_norm, ao: rim_ao_bot, material: Material::Ruff, part: 0 });
     }
 
     for a_i in 0..ANGULAR_STEPS {
         let a_next = (a_i + 1) % ANGULAR_STEPS;
-        let t0 = rim_base + a_i * 2;
+        let t0 = rim_base + a_i * 3;
+        let m0 = t0 + 1;
+        let b0 = t0 + 2;
+        let t1 = rim_base + a_next * 3;
+        let m1 = t1 + 1;
+        let b1 = t1 + 2;
+        mesh.push_oriented_triangle(t0, m0, m1);
+        mesh.push_oriented_triangle(t0, m1, t1);
+        mesh.push_oriented_triangle(m0, b0, b1);
+        mesh.push_oriented_triangle(m0, b1, m1);
+    }
+
+    // Close the inner neck collar band so no gap is visible at steep viewing angles.
+    let inner_base = mesh.vertices.len();
+    for a_i in 0..ANGULAR_STEPS {
+        let theta = 2.0 * PI * (a_i as f32) / (ANGULAR_STEPS as f32);
+        let top_p = ruff_surface_point(0.0, theta, HALF_THICKNESS);
+        let bot_p = ruff_surface_point(0.0, theta, -HALF_THICKNESS);
+        let inward = Vec3::new(-theta.sin(), 0.0, -theta.cos()).normalize();
+        mesh.vertices.push(Vertex { pos: top_p, normal: inward, ao: 0.28, material: Material::Ruff, part: 0 });
+        mesh.vertices.push(Vertex { pos: bot_p, normal: inward, ao: 0.22, material: Material::Ruff, part: 0 });
+    }
+
+    for a_i in 0..ANGULAR_STEPS {
+        let a_next = (a_i + 1) % ANGULAR_STEPS;
+        let t0 = inner_base + a_i * 2;
         let b0 = t0 + 1;
-        let t1 = rim_base + a_next * 2;
+        let t1 = inner_base + a_next * 2;
         let b1 = t1 + 1;
-        mesh.push_oriented_triangle(t0, b0, b1);
-        mesh.push_oriented_triangle(t0, b1, t1);
+        mesh.push_oriented_triangle(t0, b1, b0);
+        mesh.push_oriented_triangle(t0, t1, b1);
     }
 }
