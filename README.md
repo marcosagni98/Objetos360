@@ -3,7 +3,7 @@
 [![Version](https://img.shields.io/github/v/release/marcosagni98/Objetos360?label=version&color=brightgreen)](https://github.com/marcosagni98/Objetos360/releases)
 [![CI](https://github.com/marcosagni98/Objetos360/actions/workflows/ci.yml/badge.svg)](https://github.com/marcosagni98/Objetos360/actions/workflows/ci.yml)
 [![Release](https://github.com/marcosagni98/Objetos360/actions/workflows/release.yml/badge.svg)](https://github.com/marcosagni98/Objetos360/actions/workflows/release.yml)
-[![Rust](https://img.shields.io/badge/rust-edition%202021-orange)](https://www.rust-lang.org/)
+[![Rust](https://img.shields.io/badge/rust-edition%202024-orange)](https://www.rust-lang.org/)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-blue)](#features)
 
 Zero-dependency 3D CPU rasterizer written in Rust. Renders interactive 360-degree turntable animations of Wavefront OBJ/MTL models directly in the terminal and exports static frames to PNG, SVG, and Wavefront OBJ/MTL.
@@ -26,7 +26,7 @@ Download the latest precompiled binary for Windows, Linux, or macOS from the [Re
 
 ### Building from Source
 
-Requires the Rust toolchain (Edition 2021, `cargo` and `rustc`) and a terminal with ANSI/UTF-8 support (24-bit truecolor recommended).
+Requires the Rust toolchain (Edition 2024, `cargo` and `rustc`) and a terminal with ANSI/UTF-8 support (24-bit truecolor recommended).
 
 ```bash
 cargo build --release

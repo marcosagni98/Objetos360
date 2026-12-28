@@ -1,7 +1,7 @@
 [package]
 name = "generador360"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
 description = "Zero-dependency extensible 3D CPU-rasterized ASCII/ANSI renderer (Cervantes, La Mancha Windmill, and custom models)"
 
 [dependencies]

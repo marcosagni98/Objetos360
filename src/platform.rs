@@ -39,7 +39,7 @@ mod imp {
     }
 
     #[link(name = "kernel32")]
-    extern "system" {
+    unsafe extern "system" {
         fn GetStdHandle(n_std_handle: u32) -> Handle;
         fn GetConsoleMode(h_console_handle: Handle, lp_mode: *mut u32) -> i32;
         fn SetConsoleMode(h_console_handle: Handle, dw_mode: u32) -> i32;
@@ -118,7 +118,7 @@ mod imp {
         ws_ypixel: u16,
     }
 
-    extern "C" {
+    unsafe extern "C" {
         fn ioctl(fd: i32, request: usize, ...) -> i32;
         fn signal(sig: i32, handler: extern "C" fn(i32)) -> usize;
     }
