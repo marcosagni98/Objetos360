@@ -1,4 +1,4 @@
-# generador360
+# objects360
 
 Zero-dependency 3D CPU rasterizer written in Rust. Renders interactive 360-degree turntable animations of Wavefront OBJ/MTL models directly in the terminal and exports static frames to PNG, SVG, and Wavefront OBJ/MTL.
 
