@@ -1,6 +1,7 @@
 # objects360
 
 [![Version](https://img.shields.io/github/v/release/marcosagni98/Objetos360?label=version&color=brightgreen)](https://github.com/marcosagni98/Objetos360/releases)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![CI](https://github.com/marcosagni98/Objetos360/actions/workflows/ci.yml/badge.svg)](https://github.com/marcosagni98/Objetos360/actions/workflows/ci.yml)
 [![Release](https://github.com/marcosagni98/Objetos360/actions/workflows/release.yml/badge.svg)](https://github.com/marcosagni98/Objetos360/actions/workflows/release.yml)
 [![Rust](https://img.shields.io/badge/rust-edition%202024-orange)](https://www.rust-lang.org/)
@@ -142,6 +143,10 @@ src/
 ```bash
 cargo test
 ```
+
+## License
+
+Licensed under the [MIT License](LICENSE).
 
 ## Gallery
 
