@@ -12,34 +12,6 @@ Zero-dependency 3D CPU rasterizer written in Rust. Renders interactive 360-degre
 - **Built-in and custom 3D models**: Ships with five embedded Wavefront OBJ/MTL models (including procedural part animations such as rotating windmill sails and fluttering pennants) and supports loading any external `.obj` + `.mtl` file.
 - **Static exports**: Export snapshots at any rotation angle and resolution to PNG (`--export-png`), SVG (`--export-svg` / `--svg`), or Wavefront OBJ/MTL (`--export-obj`), with optional transparent backgrounds (`--transparent`).
 
-## Gallery
-
-### ASCII Renders (SVG)
-
-| Cervantes (TrueColor ASCII) | Cervantes (Monochrome ASCII) |
-| :---: | :---: |
-| ![Cervantes ASCII](examples/cervantes_ascii.svg) | ![Cervantes Monochrome ASCII](examples/cervantes_ascii_mono.svg) |
-
-| Molino de La Mancha (ASCII) | Don Quijote (ASCII) |
-| :---: | :---: |
-| ![Molino ASCII](examples/molino_ascii.svg) | ![Quijote ASCII](examples/quijote_ascii.svg) |
-
-### Solid RGB Renders (PNG)
-
-| Cervantes | Molino de La Mancha | Don Quijote |
-| :---: | :---: | :---: |
-| ![Cervantes Solid](examples/cervantes_solid.png) | ![Molino Solid](examples/molino_solid.png) | ![Quijote Solid](examples/quijote_solid.png) |
-
-| Sancho Panza | Don Quijote & Sancho (Duo) |
-| :---: | :---: |
-| ![Sancho Solid](examples/sancho_solid.png) | ![Duo Solid](examples/duo_solid.png) |
-
-### Weight-Matrix Renders (SVG)
-
-| Cervantes (Thermal) | Molino (Cobalt) | Don Quijote & Sancho (Thermal) |
-| :---: | :---: | :---: |
-| ![Cervantes Thermal Weights](examples/cervantes_weights_thermal.svg) | ![Molino Cobalt Weights](examples/molino_weights_cobalt.svg) | ![Duo Thermal Weights](examples/duo_weights_thermal.svg) |
-
 ## Requirements
 
 - Rust toolchain (Edition 2021, `cargo` and `rustc`)
@@ -161,3 +133,31 @@ src/
 ```bash
 cargo test
 ```
+
+## Gallery
+
+### ASCII Renders (SVG)
+
+| Cervantes (TrueColor ASCII) | Cervantes (Monochrome ASCII) |
+| :---: | :---: |
+| ![Cervantes ASCII](examples/cervantes_ascii.svg) | ![Cervantes Monochrome ASCII](examples/cervantes_ascii_mono.svg) |
+
+| Molino de La Mancha (ASCII) | Don Quijote (ASCII) |
+| :---: | :---: |
+| ![Molino ASCII](examples/molino_ascii.svg) | ![Quijote ASCII](examples/quijote_ascii.svg) |
+
+### Solid RGB Renders (PNG)
+
+| Cervantes | Molino de La Mancha | Don Quijote |
+| :---: | :---: | :---: |
+| ![Cervantes Solid](examples/cervantes_solid.png) | ![Molino Solid](examples/molino_solid.png) | ![Quijote Solid](examples/quijote_solid.png) |
+
+| Sancho Panza | Don Quijote & Sancho (Duo) |
+| :---: | :---: |
+| ![Sancho Solid](examples/sancho_solid.png) | ![Duo Solid](examples/duo_solid.png) |
+
+### Weight-Matrix Renders (SVG)
+
+| Cervantes (Thermal) | Molino (Cobalt) | Don Quijote & Sancho (Thermal) |
+| :---: | :---: | :---: |
+| ![Cervantes Thermal Weights](examples/cervantes_weights_thermal.svg) | ![Molino Cobalt Weights](examples/molino_weights_cobalt.svg) | ![Duo Thermal Weights](examples/duo_weights_thermal.svg) |
