@@ -12,12 +12,15 @@ Zero-dependency 3D CPU rasterizer written in Rust. Renders interactive 360-degre
 - **Built-in and custom 3D models**: Ships with five embedded Wavefront OBJ/MTL models (including procedural part animations such as rotating windmill sails and fluttering pennants) and supports loading any external `.obj` + `.mtl` file.
 - **Static exports**: Export snapshots at any rotation angle and resolution to PNG (`--export-png`), SVG (`--export-svg` / `--svg`), or Wavefront OBJ/MTL (`--export-obj`), with optional transparent backgrounds (`--transparent`).
 
-## Requirements
+## Installation
 
-- Rust toolchain (Edition 2021, `cargo` and `rustc`)
-- A terminal with ANSI/UTF-8 support (24-bit truecolor recommended)
+### Precompiled Binaries
 
-## Building
+Download the latest precompiled binary for Windows, Linux, or macOS from the [Releases](https://github.com/marcosagni98/Objetos360/releases) page. No Rust installation is required.
+
+### Building from Source
+
+Requires the Rust toolchain (Edition 2021, `cargo` and `rustc`) and a terminal with ANSI/UTF-8 support (24-bit truecolor recommended).
 
 ```bash
 cargo build --release
