@@ -1,0 +1,15 @@
+msrv = "1.85.0"
+doc-valid-idents = ["Wavefront", "OBJ", "MTL", "PNG", "SVG", "RGB", "RGBA", "ANSI", "ASCII", "TrueColor", "CLI", "CPU", "LUT", "UTF-8", "GitHub", "macOS", "RAII", ".."]
+cognitive-complexity-threshold = 25
+too-many-lines-threshold = 120
+too-many-arguments-threshold = 8
+type-complexity-threshold = 150
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-print-in-tests = true
+allow-indexing-slicing-in-tests = true
+disallowed-methods = [
+    { path = "std::boxed::Box::leak", reason = "Avoid leaking heap allocations; use owned buffers instead." },
+    { path = "std::mem::transmute", reason = "Unsafe transmutation is forbidden in rast3d." },
+]
