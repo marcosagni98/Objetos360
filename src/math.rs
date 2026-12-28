@@ -94,3 +94,59 @@ impl Vec3 {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::f32::consts::FRAC_PI_2;
+
+    /// Verifies basic vector addition, subtraction, scaling, dot, and cross products.
+    #[test]
+    fn vector_arithmetic_and_products() {
+        let a = Vec3::new(1.0, 2.0, 3.0);
+        let b = Vec3::new(4.0, -5.0, 6.0);
+
+        let sum = a.add(b);
+        assert_eq!((sum.x, sum.y, sum.z), (5.0, -3.0, 9.0));
+
+        let diff = a.sub(b);
+        assert_eq!((diff.x, diff.y, diff.z), (-3.0, 7.0, -3.0));
+
+        let scaled = a.scale(2.0);
+        assert_eq!((scaled.x, scaled.y, scaled.z), (2.0, 4.0, 6.0));
+
+        assert!((a.dot(b) - 12.0).abs() < 1e-6);
+
+        let cross = Vec3::new(1.0, 0.0, 0.0).cross(Vec3::new(0.0, 1.0, 0.0));
+        assert!((cross.x).abs() < 1e-6);
+        assert!((cross.y).abs() < 1e-6);
+        assert!((cross.z - 1.0).abs() < 1e-6);
+    }
+
+    /// Verifies normalization produces unit length and falls back safely on zero vectors.
+    #[test]
+    fn normalize_unit_and_zero_fallback() {
+        let v = Vec3::new(3.0, 4.0, 0.0).normalize();
+        assert!((v.length() - 1.0).abs() < 1e-6);
+        assert!((v.x - 0.6).abs() < 1e-6);
+        assert!((v.y - 0.8).abs() < 1e-6);
+
+        let zero_norm = Vec3::default().normalize();
+        assert_eq!((zero_norm.x, zero_norm.y, zero_norm.z), (0.0, 1.0, 0.0));
+    }
+
+    /// Verifies 90-degree rotations around X, Y, and Z axes preserve length and direction.
+    #[test]
+    fn axis_rotations_by_90_degrees() {
+        let (sin_90, cos_90) = FRAC_PI_2.sin_cos();
+
+        let ry = Vec3::new(1.0, 0.0, 0.0).rotate_y(sin_90, cos_90);
+        assert!(ry.x.abs() < 1e-6 && ry.y.abs() < 1e-6 && (ry.z + 1.0).abs() < 1e-6);
+
+        let rx = Vec3::new(0.0, 1.0, 0.0).rotate_x(sin_90, cos_90);
+        assert!(rx.x.abs() < 1e-6 && rx.y.abs() < 1e-6 && (rx.z - 1.0).abs() < 1e-6);
+
+        let rz = Vec3::new(1.0, 0.0, 0.0).rotate_z(sin_90, cos_90);
+        assert!(rz.x.abs() < 1e-6 && (rz.y - 1.0).abs() < 1e-6 && rz.z.abs() < 1e-6);
+    }
+}
