@@ -112,10 +112,10 @@ mod imp {
     #[repr(C)]
     #[derive(Default)]
     struct WinSize {
-        ws_row: u16,
-        ws_col: u16,
-        ws_xpixel: u16,
-        ws_ypixel: u16,
+        row: u16,
+        col: u16,
+        xpixel: u16,
+        ypixel: u16,
     }
 
     unsafe extern "C" {
@@ -142,8 +142,8 @@ mod imp {
         let mut ws = WinSize::default();
         // SAFETY: `TIOCGWINSZ` writes into the valid `#[repr(C)]` `WinSize` pointer for stdout.
         let res = unsafe { ioctl(STDOUT_FILENO, TIOCGWINSZ, &raw mut ws) };
-        if res == 0 && ws.ws_col > 0 && ws.ws_row > 0 {
-            Some((ws.ws_col as usize, ws.ws_row as usize))
+        if res == 0 && ws.col > 0 && ws.row > 0 {
+            Some((ws.col as usize, ws.row as usize))
         } else {
             None
         }
