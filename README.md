@@ -152,6 +152,25 @@ Run the full quality gate (formatting, Clippy, tests, and Rustdoc):
 powershell -ExecutionPolicy Bypass -File .\scripts\check.ps1
 ```
 
+## Contributing
+
+Contributions, bug reports, and feature requests are welcome via [GitHub Issues](https://github.com/marcosagni98/rast3d/issues) and Pull Requests.
+
+1. Fork the repository and create a branch from `main` (`feat/...`, `fix/...`, `refactor/...`, or `docs/...`). Direct pushes to `main` are disabled.
+2. Keep the project **zero-dependency** (`std` only) and follow the existing Rust Edition 2024 code style (English identifiers and `///` Rustdoc summaries).
+3. Add or update unit tests covering your changes.
+4. Run the local quality gate before opening a Pull Request:
+
+   ```bash
+   cargo fmt --all -- --check
+   cargo clippy --all-targets -- -D warnings
+   cargo test --locked
+   RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
+   ```
+
+   On Windows, you can run all checks in one step with `powershell -ExecutionPolicy Bypass -File .\scripts\check.ps1`.
+5. Use [Conventional Commits](https://www.conventionalcommits.org/) (e.g., `feat(render): ...`, `fix(obj): ...`, `docs(readme): ...`) and open a Pull Request targeting `main`.
+
 ## License
 
 Licensed under the [MIT License](LICENSE).
