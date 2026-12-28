@@ -1,5 +1,11 @@
 # objects360
 
+[![Version](https://img.shields.io/github/v/release/marcosagni98/Objetos360?label=version&color=brightgreen)](https://github.com/marcosagni98/Objetos360/releases)
+[![CI](https://github.com/marcosagni98/Objetos360/actions/workflows/ci.yml/badge.svg)](https://github.com/marcosagni98/Objetos360/actions/workflows/ci.yml)
+[![Release](https://github.com/marcosagni98/Objetos360/actions/workflows/release.yml/badge.svg)](https://github.com/marcosagni98/Objetos360/actions/workflows/release.yml)
+[![Rust](https://img.shields.io/badge/rust-edition%202021-orange)](https://www.rust-lang.org/)
+[![Dependencies](https://img.shields.io/badge/dependencies-0-blue)](#features)
+
 Zero-dependency 3D CPU rasterizer written in Rust. Renders interactive 360-degree turntable animations of Wavefront OBJ/MTL models directly in the terminal and exports static frames to PNG, SVG, and Wavefront OBJ/MTL.
 
 ## Features

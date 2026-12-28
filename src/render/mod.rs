@@ -418,3 +418,55 @@ impl Rasterizer {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models;
+
+    /// Verifies perceptual luminance bounds and 32-level RGB quantization.
+    #[test]
+    fn luminance_and_quantization_bounds() {
+        assert!((perceived_luminance((0, 0, 0))).abs() < 1e-6);
+        assert!((perceived_luminance((255, 255, 255)) - 1.0).abs() < 1e-6);
+        assert_eq!(quantize_term_rgb((255, 13, 8)), (248, 8, 8));
+    }
+
+    /// Verifies framebuffer tight cropping returns the minimal bounding box around filled pixels.
+    #[test]
+    fn framebuffer_filled_bounds_crops_tightly() {
+        let mut fb = Framebuffer::new(10, 8);
+        assert_eq!(fb.filled_bounds(true), (0, 10, 0, 8));
+
+        fb.pixels[2 * 10 + 3].filled = true;
+        fb.pixels[5 * 10 + 7].filled = true;
+        assert_eq!(fb.filled_bounds(true), (3, 8, 2, 6));
+        assert_eq!(fb.filled_bounds(false), (0, 10, 0, 8));
+    }
+
+    /// Verifies end-to-end CPU rasterization renders visible pixels for a built-in catalog model.
+    #[test]
+    fn rasterizer_renders_visible_frame_for_catalog_model() {
+        let model = models::find_model("cervantes").unwrap();
+        let mesh = model.build_mesh();
+        let mut rasterizer = Rasterizer::new(64, 32, mesh.vertices.len(), 2.0);
+
+        rasterizer.render_frame(
+            model.as_ref(),
+            &mesh,
+            0.4,
+            model.default_tilt_x(),
+            model.default_scale(),
+            0.0,
+            0.0,
+        );
+
+        let filled_count = rasterizer
+            .framebuffer
+            .pixels
+            .iter()
+            .filter(|px| px.filled)
+            .count();
+        assert!(filled_count > 100, "expected visible rendered pixels, got {}", filled_count);
+    }
+}

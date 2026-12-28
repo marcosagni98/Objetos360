@@ -226,3 +226,38 @@ impl FramePresenter for AsciiPresenter {
         svg
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies ASCII SVG export emits escaped monospace text nodes and honors transparency and color mode.
+    #[test]
+    fn ascii_svg_emits_escaped_characters_and_respects_color_and_transparency() {
+        let mut fb = Framebuffer::new(3, 1);
+        fb.pixels[0] = Pixel {
+            ch: b'@',
+            rgb: (240, 128, 64),
+            luma: 0.9,
+            weight: 90,
+            filled: true,
+        };
+        fb.pixels[1] = Pixel {
+            ch: b'<',
+            rgb: (16, 200, 32),
+            luma: 0.5,
+            weight: 50,
+            filled: true,
+        };
+
+        let color_svg = AsciiPresenter::new(true).format_svg(&fb, false, true);
+        assert!(color_svg.starts_with("<svg "));
+        assert!(color_svg.contains("fill=\"#0E1015\""));
+        assert!(color_svg.contains("fill=\"#F08040\">@</text>"));
+        assert!(color_svg.contains("&lt;</text>"));
+
+        let mono_transparent_svg = AsciiPresenter::new(false).format_svg(&fb, true, true);
+        assert!(!mono_transparent_svg.contains("fill=\"#0E1015\""));
+        assert!(mono_transparent_svg.contains("fill=\"#E6E8EC\">@</text>"));
+    }
+}

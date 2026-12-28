@@ -87,3 +87,29 @@ pub fn find_palette(query: &str) -> Option<Box<dyn ColorPalette>> {
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies palette lookup by primary ID, case-insensitivity, and unknown fallback.
+    #[test]
+    fn resolves_registered_palettes_case_insensitively() {
+        assert_eq!(all_palettes().len(), 2);
+        assert_eq!(find_palette("thermal").unwrap().id(), "thermal");
+        assert_eq!(find_palette("  COBALT ").unwrap().id(), "cobalt");
+        assert!(find_palette("nonexistent_palette").is_none());
+    }
+
+    /// Verifies the 256-entry LUT matches direct palette sampling and clamps out-of-range inputs.
+    #[test]
+    fn palette_lut_clamps_and_matches_direct_sampling() {
+        let palette = ThermalPalette;
+        let lut = PaletteLut::from_palette(&palette);
+
+        assert_eq!(lut.sample(-0.5), palette.sample_rgb(0.0));
+        assert_eq!(lut.sample(0.0), palette.sample_rgb(0.0));
+        assert_eq!(lut.sample(1.0), palette.sample_rgb(1.0));
+        assert_eq!(lut.sample(2.0), palette.sample_rgb(1.0));
+    }
+}
