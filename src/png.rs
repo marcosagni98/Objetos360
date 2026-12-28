@@ -29,17 +29,17 @@ pub fn write_rgba_png(path: &Path, width: usize, height: usize, rgba: &[u8]) -> 
     let mut ihdr = [0u8; 13];
     ihdr[0..4].copy_from_slice(&(width as u32).to_be_bytes());
     ihdr[4..8].copy_from_slice(&(height as u32).to_be_bytes());
-    ihdr[8] = 8; // Bit depth
-    ihdr[9] = 6; // Color type: RGBA
-    ihdr[10] = 0; // Compression method
-    ihdr[11] = 0; // Filter method
-    ihdr[12] = 0; // Interlace method
+    ihdr[8] = 8;
+    ihdr[9] = 6;
+    ihdr[10] = 0;
+    ihdr[11] = 0;
+    ihdr[12] = 0;
     write_chunk(&mut out, *b"IHDR", &ihdr)?;
 
     let row_bytes = width * 4;
     let mut raw_scanlines = Vec::with_capacity(height * (row_bytes + 1));
     for y in 0..height {
-        raw_scanlines.push(0); // Filter type 0 (None)
+        raw_scanlines.push(0);
         let start = y * row_bytes;
         raw_scanlines.extend_from_slice(&rgba[start..start + row_bytes]);
     }
@@ -56,7 +56,6 @@ fn encode_stored_zlib(data: &[u8]) -> Vec<u8> {
     let block_count = data.len().div_ceil(MAX_BLOCK).max(1);
     let mut out = Vec::with_capacity(2 + data.len() + block_count * 5 + 4);
 
-    // Standard zlib header (CMF=0x78 deflate 32K, FLG=0x01 no dict, (0x7801 % 31 == 0)).
     out.push(0x78);
     out.push(0x01);
 

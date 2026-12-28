@@ -202,8 +202,6 @@ fn parse_obj_stream<R: BufRead>(
                         has_missing_normals = true;
                     }
 
-                    // Key by raw position, normal slot, material slot, and part so smooth vertices stay shared
-                    // while hard edges, material boundaries, and animation parts remain cleanly separated.
                     let norm_key = vn_idx_opt.map_or(0, |i| i + 1);
                     let mat_key = material_dedup_key(active_material);
                     let key = (v_idx, norm_key, mat_key, active_part);
@@ -235,7 +233,6 @@ fn parse_obj_stream<R: BufRead>(
                     let i0 = poly_verts[0];
                     let i1 = poly_verts[i];
                     let i2 = poly_verts[i + 1];
-                    // Preserve explicit OBJ face winding so double-sided surfaces (e.g. pennants) keep both sides.
                     mesh.indices.push([i0, i1, i2]);
                     face_norm_missing_flags.push(poly_missing_norm);
                 }
@@ -369,7 +366,6 @@ fn write_obj_file(
         )?;
     }
 
-    // Group faces by (part, material) to avoid repeating `g` / `usemtl` directives per triangle.
     let mut grouped: GroupedFaces = BTreeMap::new();
     for &tri in &mesh.indices {
         let part = triangle_dominant_part(mesh, tri);
@@ -611,8 +607,6 @@ fn normalize_mesh_if_needed(mesh: &mut Mesh) {
         return;
     }
 
-    // Preserve exact world coordinates when an OBJ already matches the renderer's canonical volume
-    // so migrated models keep their original animation pivots and framing scales.
     if (0.45..=2.20).contains(&max_half) && center.length() <= 0.45 {
         return;
     }
@@ -640,7 +634,6 @@ fn compute_mesh_cavity_ao(mesh: &mut Mesh) {
         if len > 1e-6 {
             let dir = delta.scale(1.0 / len);
             let pos_inclin = dir.dot(mesh.vertices[u].normal);
-            // Normals converging toward each other across an edge indicate a concave valley or fold.
             let norm_converge = mesh.vertices[u]
                 .normal
                 .sub(mesh.vertices[v].normal)
@@ -667,7 +660,6 @@ fn compute_mesh_cavity_ao(mesh: &mut Mesh) {
         }
     }
 
-    // Diffuse cavity estimates across 3 neighbor passes so dense meshes capture broader creases.
     let mut diffused = raw_cav.clone();
     for _ in 0..3 {
         let mut next_sum = vec![0.0_f32; n];

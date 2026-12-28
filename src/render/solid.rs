@@ -255,7 +255,6 @@ impl FramePresenter for SolidPresenter {
             svg.push_str("  <rect width=\"100%\" height=\"100%\" fill=\"#0E0F12\"/>\n");
         }
 
-        // Merge horizontal runs of identical RGB values into single `<rect>` spans to keep SVG compact.
         for y in y0..y1 {
             let row = y * fb.width;
             let ry = pad + ((y - y0) as f32);

@@ -10,7 +10,6 @@ const CAMERA_DISTANCE: f32 = 4.35;
 const CAMERA_FOV_FACTOR: f32 = 1.56;
 const ASCII_RAMP: &[u8] = b" .,-~:;=!*#$@";
 
-// Pre-normalized three-point studio light vectors to avoid per-pixel square roots.
 const KEY_DIR: Vec3 = Vec3::new(-0.419_162_5, 0.499_003, 0.758_484_5);
 const FILL_DIR: Vec3 = Vec3::new(0.761_549_3, 0.201_586_6, 0.615_959);
 const HALF_VEC: Vec3 = Vec3::new(-0.223_510_6, 0.266_084_1, 0.937_679_2);
@@ -322,7 +321,6 @@ impl Rasterizer {
             let v1 = self.projected[i1];
             let v2 = self.projected[i2];
 
-            // Screen Y points downward, so outward CCW world triangles have negative 2D signed area.
             let area = edge_function(v0.sx, v0.sy, v1.sx, v1.sy, v2.sx, v2.sy);
             if area >= -1e-4 {
                 continue;
