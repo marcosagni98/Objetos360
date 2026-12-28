@@ -138,10 +138,18 @@ src/
   render/        CPU rasterizer and presenters (ascii, solid, weights)
 ```
 
-## Testing
+## Testing & Linting
+
+Run unit tests:
 
 ```bash
 cargo test
+```
+
+Run the full quality gate (formatting, Clippy, tests, and Rustdoc):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\check.ps1
 ```
 
 ## License

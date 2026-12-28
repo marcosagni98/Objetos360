@@ -47,10 +47,7 @@ mod imp {
             h_console_output: Handle,
             lp_info: *mut ConsoleScreenBufferInfo,
         ) -> i32;
-        fn SetConsoleCtrlHandler(
-            handler_routine: extern "system" fn(u32) -> i32,
-            add: i32,
-        ) -> i32;
+        fn SetConsoleCtrlHandler(handler_routine: extern "system" fn(u32) -> i32, add: i32) -> i32;
     }
 
     /// Handles Windows console control signals by requesting graceful loop termination.
@@ -61,10 +58,12 @@ mod imp {
 
     /// Enables ANSI escape sequence processing and installs the Ctrl+C handler on Windows.
     pub fn init_terminal() {
+        // SAFETY: Standard Win32 console FFI calls using valid output handle, stack-local `mode`,
+        // and a static `extern "system"` callback that only writes to an `AtomicBool`.
         unsafe {
             let handle = GetStdHandle(STD_OUTPUT_HANDLE);
             let mut mode: u32 = 0;
-            if GetConsoleMode(handle, &mut mode) != 0 {
+            if GetConsoleMode(handle, &raw mut mode) != 0 {
                 let _ = SetConsoleMode(handle, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
             }
             let _ = SetConsoleCtrlHandler(ctrl_handler, 1);
@@ -73,10 +72,11 @@ mod imp {
 
     /// Queries the current visible Windows console dimensions as `(columns, rows)`.
     pub fn terminal_size() -> Option<(usize, usize)> {
+        // SAFETY: `info` is a valid, stack-allocated `#[repr(C)]` struct passed to `GetConsoleScreenBufferInfo`.
         unsafe {
             let handle = GetStdHandle(STD_OUTPUT_HANDLE);
             let mut info = ConsoleScreenBufferInfo::default();
-            if GetConsoleScreenBufferInfo(handle, &mut info) != 0 {
+            if GetConsoleScreenBufferInfo(handle, &raw mut info) != 0 {
                 let cols = (info.window.right - info.window.left + 1).max(1) as usize;
                 let rows = (info.window.bottom - info.window.top + 1).max(1) as usize;
                 return Some((cols, rows));
@@ -130,6 +130,7 @@ mod imp {
 
     /// Installs POSIX signal handlers for clean terminal restoration on exit.
     pub fn init_terminal() {
+        // SAFETY: `signal_handler` is an async-signal-safe `extern "C"` function that only stores to an `AtomicBool`.
         unsafe {
             let _ = signal(SIGINT, signal_handler);
             let _ = signal(SIGTERM, signal_handler);
@@ -139,7 +140,8 @@ mod imp {
     /// Queries the current Unix terminal dimensions as `(columns, rows)`.
     pub fn terminal_size() -> Option<(usize, usize)> {
         let mut ws = WinSize::default();
-        let res = unsafe { ioctl(STDOUT_FILENO, TIOCGWINSZ, &mut ws) };
+        // SAFETY: `TIOCGWINSZ` writes into the valid `#[repr(C)]` `WinSize` pointer for stdout.
+        let res = unsafe { ioctl(STDOUT_FILENO, TIOCGWINSZ, &raw mut ws) };
         if res == 0 && ws.ws_col > 0 && ws.ws_row > 0 {
             Some((ws.ws_col as usize, ws.ws_row as usize))
         } else {

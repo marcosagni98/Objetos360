@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File};
 use std::io::{self, BufRead, BufReader, BufWriter, Write};
@@ -7,10 +8,13 @@ use crate::math::Vec3;
 use crate::mesh::{Material, MaterialProperties, Mesh, Vertex};
 use crate::model::AsciiModel;
 
+type VertexCacheKey = (usize, usize, u16, u8);
+type GroupedFaces = BTreeMap<(u8, String), Vec<[usize; 3]>>;
+
 /// Loads a Wavefront `.obj` mesh (and any referenced `.mtl` libraries) from disk as an `AsciiModel`.
 pub struct ObjModel {
-    id: &'static str,
-    display_name: &'static str,
+    id: String,
+    display_name: String,
     path: PathBuf,
 }
 
@@ -23,10 +27,10 @@ impl ObjModel {
             .and_then(|s| s.to_str())
             .unwrap_or("custom_obj")
             .to_string();
-        let display_name = format!("{} (Wavefront OBJ)", stem);
+        let display_name = format!("{stem} (Wavefront OBJ)");
         Self {
-            id: Box::leak(stem.into_boxed_str()),
-            display_name: Box::leak(display_name.into_boxed_str()),
+            id: stem,
+            display_name,
             path,
         }
     }
@@ -34,13 +38,13 @@ impl ObjModel {
 
 impl AsciiModel for ObjModel {
     /// Returns the file stem identifier for this OBJ model.
-    fn id(&self) -> &'static str {
-        self.id
+    fn id(&self) -> &str {
+        &self.id
     }
 
     /// Returns the human-readable title displayed in the terminal status bar.
-    fn display_name(&self) -> &'static str {
-        self.display_name
+    fn display_name(&self) -> &str {
+        &self.display_name
     }
 
     /// Parses, normalizes, and returns the indexed triangle mesh loaded from the `.obj` file.
@@ -119,7 +123,7 @@ fn parse_obj_stream<R: BufRead>(
     let mut next_part_id: u8 = 0;
 
     let mut mesh = Mesh::with_capacity(4_096, 8_192);
-    let mut vertex_map: HashMap<(usize, usize, u16, u8), usize> = HashMap::new();
+    let mut vertex_map: HashMap<VertexCacheKey, usize> = HashMap::new();
     let mut has_missing_normals = false;
     let mut face_norm_missing_flags: Vec<bool> = Vec::new();
 
@@ -172,11 +176,8 @@ fn parse_obj_stream<R: BufRead>(
             "o" | "g" => {
                 let group_name = trimmed[keyword.len()..].trim();
                 if !group_name.is_empty() {
-                    active_part = resolve_group_part(
-                        group_name,
-                        &mut group_to_part,
-                        &mut next_part_id,
-                    );
+                    active_part =
+                        resolve_group_part(group_name, &mut group_to_part, &mut next_part_id);
                 }
             }
             "f" => {
@@ -203,16 +204,15 @@ fn parse_obj_stream<R: BufRead>(
 
                     // Key by raw position, normal slot, material slot, and part so smooth vertices stay shared
                     // while hard edges, material boundaries, and animation parts remain cleanly separated.
-                    let norm_key = vn_idx_opt.map(|i| i + 1).unwrap_or(0);
+                    let norm_key = vn_idx_opt.map_or(0, |i| i + 1);
                     let mat_key = material_dedup_key(active_material);
                     let key = (v_idx, norm_key, mat_key, active_part);
 
                     let vert_idx = if let Some(&existing) = vertex_map.get(&key) {
                         existing
                     } else {
-                        let normal = vn_idx_opt
-                            .map(|i| raw_normals[i])
-                            .unwrap_or_else(|| Vec3::new(0.0, 0.0, 0.0));
+                        let normal =
+                            vn_idx_opt.map_or_else(|| Vec3::new(0.0, 0.0, 0.0), |i| raw_normals[i]);
                         let idx = mesh.vertices.len();
                         mesh.vertices.push(Vertex {
                             pos: raw_positions[v_idx],
@@ -258,7 +258,7 @@ fn parse_obj_stream<R: BufRead>(
 /// Returns the `.mtl` material name used when exporting a `Material` variant.
 fn material_export_name(mat: Material) -> String {
     match mat {
-        Material::Custom(idx) => format!("Custom_{}", idx),
+        Material::Custom(idx) => format!("Custom_{idx}"),
         _ => mat.name().to_string(),
     }
 }
@@ -298,11 +298,7 @@ fn triangle_dominant_material(mesh: &Mesh, tri: [usize; 3]) -> Material {
     let m0 = mesh.vertices[tri[0]].material;
     let m1 = mesh.vertices[tri[1]].material;
     let m2 = mesh.vertices[tri[2]].material;
-    if m1 == m2 {
-        m1
-    } else {
-        m0
-    }
+    if m1 == m2 { m1 } else { m0 }
 }
 
 /// Chooses a single part ID for an exported triangle via majority vote over its three vertices.
@@ -311,11 +307,7 @@ fn triangle_dominant_part(mesh: &Mesh, tri: [usize; 3]) -> u8 {
     let p0 = mesh.vertices[tri[0]].part;
     let p1 = mesh.vertices[tri[1]].part;
     let p2 = mesh.vertices[tri[2]].part;
-    if p1 == p2 {
-        p1
-    } else {
-        p0
-    }
+    if p1 == p2 { p1 } else { p0 }
 }
 
 /// Writes the companion Wavefront `.mtl` material library file.
@@ -334,10 +326,10 @@ fn write_mtl_file(
         let s = props.specular.clamp(0.0, 1.0);
 
         writeln!(out)?;
-        writeln!(out, "newmtl {}", name)?;
+        writeln!(out, "newmtl {name}")?;
         writeln!(out, "Ka {:.6} {:.6} {:.6}", r * 0.14, g * 0.14, b * 0.14)?;
-        writeln!(out, "Kd {:.6} {:.6} {:.6}", r, g, b)?;
-        writeln!(out, "Ks {:.6} {:.6} {:.6}", s, s, s)?;
+        writeln!(out, "Kd {r:.6} {g:.6} {b:.6}")?;
+        writeln!(out, "Ks {s:.6} {s:.6} {s:.6}")?;
         writeln!(out, "Ns 18.0")?;
         writeln!(out, "d 1.0")?;
         writeln!(out, "illum 2")?;
@@ -357,19 +349,28 @@ fn write_obj_file(
     let mut out = BufWriter::new(file);
 
     writeln!(out, "# Wavefront OBJ exported by rast3d")?;
-    writeln!(out, "# Vertices: {}, Triangles: {}", mesh.vertices.len(), mesh.indices.len())?;
-    writeln!(out, "mtllib {}", mtl_filename)?;
-    writeln!(out, "o {}", model_name)?;
+    writeln!(
+        out,
+        "# Vertices: {}, Triangles: {}",
+        mesh.vertices.len(),
+        mesh.indices.len()
+    )?;
+    writeln!(out, "mtllib {mtl_filename}")?;
+    writeln!(out, "o {model_name}")?;
 
     for v in &mesh.vertices {
         writeln!(out, "v {:.6} {:.6} {:.6}", v.pos.x, v.pos.y, v.pos.z)?;
     }
     for v in &mesh.vertices {
-        writeln!(out, "vn {:.6} {:.6} {:.6}", v.normal.x, v.normal.y, v.normal.z)?;
+        writeln!(
+            out,
+            "vn {:.6} {:.6} {:.6}",
+            v.normal.x, v.normal.y, v.normal.z
+        )?;
     }
 
     // Group faces by (part, material) to avoid repeating `g` / `usemtl` directives per triangle.
-    let mut grouped: BTreeMap<(u8, String), Vec<[usize; 3]>> = BTreeMap::new();
+    let mut grouped: GroupedFaces = BTreeMap::new();
     for &tri in &mesh.indices {
         let part = triangle_dominant_part(mesh, tri);
         let mat = material_export_name(triangle_dominant_material(mesh, tri));
@@ -379,10 +380,10 @@ fn write_obj_file(
     let mut current_part: Option<u8> = None;
     for ((part, mat_name), tris) in grouped {
         if current_part != Some(part) {
-            writeln!(out, "g part_{}", part)?;
+            writeln!(out, "g part_{part}")?;
             current_part = Some(part);
         }
-        writeln!(out, "usemtl {}", mat_name)?;
+        writeln!(out, "usemtl {mat_name}")?;
         for [i0, i1, i2] in tris {
             let a = i0 + 1;
             let b = i1 + 1;
@@ -400,7 +401,6 @@ fn parse_mtl_stream<R: BufRead>(
     mtl_entries: &mut HashMap<String, Material>,
     custom_materials: &mut Vec<MaterialProperties>,
 ) -> io::Result<()> {
-
     let mut current_name: Option<String> = None;
     let mut kd: Option<(f32, f32, f32)> = None;
     let mut ks: Option<f32> = None;
@@ -486,13 +486,7 @@ fn parse_mtl_stream<R: BufRead>(
         }
     }
 
-    flush_material(
-        current_name,
-        kd,
-        ks,
-        mtl_entries,
-        custom_materials,
-    );
+    flush_material(current_name, kd, ks, mtl_entries, custom_materials);
     Ok(())
 }
 
@@ -564,18 +558,16 @@ fn parse_face_corner(
 /// Converts a 1-based positive or negative relative OBJ index into a 0-based `usize` index.
 #[inline]
 fn resolve_obj_index(raw: isize, len: usize) -> Option<usize> {
-    if raw > 0 {
-        let idx = (raw - 1) as usize;
-        if idx < len {
-            Some(idx)
-        } else {
-            None
+    match raw.cmp(&0) {
+        Ordering::Greater => {
+            let idx = (raw - 1) as usize;
+            if idx < len { Some(idx) } else { None }
         }
-    } else if raw < 0 {
-        let offset = (-raw) as usize;
-        len.checked_sub(offset)
-    } else {
-        None
+        Ordering::Less => {
+            let offset = (-raw) as usize;
+            len.checked_sub(offset)
+        }
+        Ordering::Equal => None,
     }
 }
 
@@ -621,7 +613,7 @@ fn normalize_mesh_if_needed(mesh: &mut Mesh) {
 
     // Preserve exact world coordinates when an OBJ already matches the renderer's canonical volume
     // so migrated models keep their original animation pivots and framing scales.
-    if max_half >= 0.45 && max_half <= 2.20 && center.length() <= 0.45 {
+    if (0.45..=2.20).contains(&max_half) && center.length() <= 0.45 {
         return;
     }
 
@@ -694,8 +686,8 @@ fn compute_mesh_cavity_ao(mesh: &mut Mesh) {
         }
     }
 
-    for i in 0..n {
-        mesh.vertices[i].ao = (1.0 - diffused[i] * 1.65).clamp(0.28, 1.0);
+    for (vertex, &cavity) in mesh.vertices.iter_mut().zip(diffused.iter()) {
+        vertex.ao = (1.0 - cavity * 1.65).clamp(0.28, 1.0);
     }
 }
 
@@ -710,7 +702,7 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let dir = std::env::temp_dir().join(format!("rast3d_obj_test_{}_{}", label, nanos));
+        let dir = std::env::temp_dir().join(format!("rast3d_obj_test_{label}_{nanos}"));
         fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -772,8 +764,18 @@ mod tests {
 
         assert_eq!(loaded.vertices.len(), 6);
         assert_eq!(loaded.indices.len(), 2);
-        assert!(loaded.vertices.iter().any(|v| v.material == Material::Skin && v.part == 0));
-        assert!(loaded.vertices.iter().any(|v| v.material == Material::Ruff && v.part == 2));
+        assert!(
+            loaded
+                .vertices
+                .iter()
+                .any(|v| v.material == Material::Skin && v.part == 0)
+        );
+        assert!(
+            loaded
+                .vertices
+                .iter()
+                .any(|v| v.material == Material::Ruff && v.part == 2)
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }

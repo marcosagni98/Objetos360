@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-use super::{quantize_term_rgb, FramePresenter, Framebuffer, Pixel};
+use super::{FramePresenter, Framebuffer, Pixel, quantize_term_rgb};
 
 const SOLID_TERM_ASPECT: f32 = 1.025;
 const SOLID_IMAGE_ASPECT: f32 = 1.0;
@@ -177,13 +177,7 @@ impl FramePresenter for SolidPresenter {
                         } else {
                             Pixel::default()
                         };
-                        emit_solid_cell(
-                            &mut fb.output_buf,
-                            top,
-                            bot,
-                            &mut last_fg,
-                            &mut last_bg,
-                        );
+                        emit_solid_cell(&mut fb.output_buf, top, bot, &mut last_fg, &mut last_bg);
                     }
                 }
 
@@ -253,10 +247,9 @@ impl FramePresenter for SolidPresenter {
         let svg_h = pad * 2.0 + (rows as f32);
 
         let mut svg = String::with_capacity(cols * rows * 48);
-        let _ = write!(
+        let _ = writeln!(
             svg,
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {:.1} {:.1}\" shape-rendering=\"crispEdges\">\n",
-            svg_w, svg_h
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {svg_w:.1} {svg_h:.1}\" shape-rendering=\"crispEdges\">"
         );
         if !transparent_bg {
             svg.push_str("  <rect width=\"100%\" height=\"100%\" fill=\"#0E0F12\"/>\n");
@@ -283,9 +276,9 @@ impl FramePresenter for SolidPresenter {
                 }
                 let rx = pad + ((x - x0) as f32);
                 let rw = (run_end - x) as f32;
-                let _ = write!(
+                let _ = writeln!(
                     svg,
-                    "  <rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"1.0\" fill=\"#{:02X}{:02X}{:02X}\"/>\n",
+                    "  <rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"1.0\" fill=\"#{:02X}{:02X}{:02X}\"/>",
                     rx, ry, rw, px.rgb.0, px.rgb.1, px.rgb.2
                 );
                 x = run_end;
@@ -313,15 +306,21 @@ mod tests {
             filled: true,
         };
 
-        let first = SolidPresenter.format_terminal(&mut fb, Some("status")).to_string();
+        let first = SolidPresenter
+            .format_terminal(&mut fb, Some("status"))
+            .to_string();
         assert!(first.contains("\x1b[1;3H"));
         assert!(first.contains("status"));
 
-        let second = SolidPresenter.format_terminal(&mut fb, Some("status")).to_string();
+        let second = SolidPresenter
+            .format_terminal(&mut fb, Some("status"))
+            .to_string();
         assert_eq!(second, "\x1b[?2026h\x1b[?2026l");
 
         fb.pixels[2] = Pixel::default();
-        let third = SolidPresenter.format_terminal(&mut fb, Some("status")).to_string();
+        let third = SolidPresenter
+            .format_terminal(&mut fb, Some("status"))
+            .to_string();
         assert!(third.contains("\x1b[1;3H "));
         assert!(!third.contains("status"));
     }

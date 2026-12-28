@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-use super::{quantize_term_rgb, FramePresenter, Framebuffer, Pixel};
+use super::{FramePresenter, Framebuffer, Pixel, quantize_term_rgb};
 
 const ASCII_CHAR_ASPECT: f32 = 2.05;
 
@@ -139,11 +139,8 @@ impl FramePresenter for AsciiPresenter {
                 if self.use_color {
                     let qrgb = quantize_term_rgb(px.rgb);
                     if last_rgb != Some(qrgb) {
-                        let _ = write!(
-                            fb.output_buf,
-                            "\x1b[38;2;{};{};{}m",
-                            qrgb.0, qrgb.1, qrgb.2
-                        );
+                        let _ =
+                            write!(fb.output_buf, "\x1b[38;2;{};{};{}m", qrgb.0, qrgb.1, qrgb.2);
                         last_rgb = Some(qrgb);
                     }
                 }
@@ -175,10 +172,9 @@ impl FramePresenter for AsciiPresenter {
         let svg_h = pad * 2.0 + (rows as f32) * cell_h;
 
         let mut svg = String::with_capacity(cols * rows * 40);
-        let _ = write!(
+        let _ = writeln!(
             svg,
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {:.1} {:.1}\" shape-rendering=\"geometricPrecision\">\n",
-            svg_w, svg_h
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {svg_w:.1} {svg_h:.1}\" shape-rendering=\"geometricPrecision\">"
         );
         if !transparent_bg {
             svg.push_str("  <rect width=\"100%\" height=\"100%\" fill=\"#0E1015\"/>\n");
@@ -207,8 +203,7 @@ impl FramePresenter for AsciiPresenter {
                 };
                 let _ = write!(
                     svg,
-                    "    <text x=\"{:.1}\" y=\"{:.1}\" fill=\"#{:02X}{:02X}{:02X}\">",
-                    tx, ty, r, g, b
+                    "    <text x=\"{tx:.1}\" y=\"{ty:.1}\" fill=\"#{r:02X}{g:02X}{b:02X}\">"
                 );
                 match ch {
                     '&' => svg.push_str("&amp;"),

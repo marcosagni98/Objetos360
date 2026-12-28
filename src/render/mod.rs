@@ -18,7 +18,7 @@ const HALF_VEC: Vec3 = Vec3::new(-0.223_510_6, 0.266_084_1, 0.937_679_2);
 /// Computes perceptual luminance in `[0, 1]` to select crisp light or dark foreground digits.
 #[inline]
 pub fn perceived_luminance(rgb: (u8, u8, u8)) -> f32 {
-    (0.2126 * (rgb.0 as f32) + 0.7152 * (rgb.1 as f32) + 0.0722 * (rgb.2 as f32)) / 255.0
+    (0.2126 * f32::from(rgb.0) + 0.7152 * f32::from(rgb.1) + 0.0722 * f32::from(rgb.2)) / 255.0
 }
 
 /// Quantizes an 8-bit RGB triplet to 32 levels per channel to shrink terminal ANSI output.
@@ -221,8 +221,8 @@ fn shade_pixel(normal: Vec3, obj_pos: Vec3, ao: f32, mat: MaterialProperties) ->
     let light = ((ambient + key_diff * 0.86 + fill_diff) * ao + rim + spec).clamp(0.0, 1.25);
 
     let ascii_luma = (light * mat.ascii_albedo).clamp(0.0, 0.999);
-    let ramp_idx = ((ascii_luma * ((ASCII_RAMP.len() - 1) as f32)).round() as usize)
-        .min(ASCII_RAMP.len() - 1);
+    let ramp_idx =
+        ((ascii_luma * ((ASCII_RAMP.len() - 1) as f32)).round() as usize).min(ASCII_RAMP.len() - 1);
     let ch = ASCII_RAMP[ramp_idx.max(1)];
 
     let (br, bg, bb) = mat.rgb;
@@ -345,8 +345,16 @@ impl Rasterizer {
 
             let same_mat = v0.material == v1.material && v1.material == v2.material;
             let m0 = mesh.resolve_material(v0.material);
-            let m1 = if same_mat { m0 } else { mesh.resolve_material(v1.material) };
-            let m2 = if same_mat { m0 } else { mesh.resolve_material(v2.material) };
+            let m1 = if same_mat {
+                m0
+            } else {
+                mesh.resolve_material(v1.material)
+            };
+            let m2 = if same_mat {
+                m0
+            } else {
+                mesh.resolve_material(v2.material)
+            };
 
             let start_cx = (x0 as f32) + 0.5;
             let start_cy = (y0 as f32) + 0.5;
@@ -399,7 +407,9 @@ impl Rasterizer {
                                     ascii_albedo: b0 * m0.ascii_albedo
                                         + b1 * m1.ascii_albedo
                                         + b2 * m2.ascii_albedo,
-                                    specular: b0 * m0.specular + b1 * m1.specular + b2 * m2.specular,
+                                    specular: b0 * m0.specular
+                                        + b1 * m1.specular
+                                        + b2 * m2.specular,
                                 }
                             };
                             self.framebuffer.pixels[idx] =
@@ -467,6 +477,9 @@ mod tests {
             .iter()
             .filter(|px| px.filled)
             .count();
-        assert!(filled_count > 100, "expected visible rendered pixels, got {}", filled_count);
+        assert!(
+            filled_count > 100,
+            "expected visible rendered pixels, got {filled_count}"
+        );
     }
 }

@@ -1,6 +1,6 @@
-use super::ColorPalette;
+use super::{ColorPalette, PaletteStop};
 
-const THERMAL_STOPS: &[(f32, (f32, f32, f32))] = &[
+const THERMAL_STOPS: &[PaletteStop] = &[
     (0.00, (19.0, 24.0, 46.0)),
     (0.22, (36.0, 58.0, 150.0)),
     (0.42, (67.0, 97.0, 238.0)),
@@ -35,7 +35,7 @@ impl ColorPalette for ThermalPalette {
     }
 
     /// Returns the thermal gradient control stops.
-    fn stops(&self) -> &'static [(f32, (f32, f32, f32))] {
+    fn stops(&self) -> &'static [PaletteStop] {
         THERMAL_STOPS
     }
 }

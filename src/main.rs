@@ -22,7 +22,7 @@ use crate::model::AsciiModel;
 use crate::obj::ObjModel;
 use crate::palettes::thermal::ThermalPalette;
 use crate::palettes::{all_palettes, find_palette};
-use crate::platform::{terminal_size, TerminalGuard, RUNNING};
+use crate::platform::{RUNNING, TerminalGuard, terminal_size};
 use crate::render::ascii::AsciiPresenter;
 use crate::render::solid::SolidPresenter;
 use crate::render::weights::WeightsPresenter;
@@ -200,8 +200,8 @@ fn parse_args() -> Config {
 fn build_presenter(cfg: &Config) -> Box<dyn FramePresenter> {
     match cfg.style_name.to_ascii_lowercase().as_str() {
         "weights" | "weight" | "matrix" | "tensor" | "pesos" | "blocks" => {
-            let palette = find_palette(&cfg.palette_name)
-                .unwrap_or_else(|| Box::new(ThermalPalette));
+            let palette =
+                find_palette(&cfg.palette_name).unwrap_or_else(|| Box::new(ThermalPalette));
             Box::new(WeightsPresenter::new(palette.as_ref(), cfg.use_color))
         }
         "solid" | "clean" | "limpio" | "rgb" | "color" => Box::new(SolidPresenter),
@@ -214,7 +214,12 @@ fn print_registered_models() {
     println!("Available 3D models (--model <id>):");
     for model in models::all_models() {
         let aliases = model.aliases().join(", ");
-        println!("  {:<12} {} [aliases: {}]", model.id(), model.display_name(), aliases);
+        println!(
+            "  {:<12} {} [aliases: {}]",
+            model.id(),
+            model.display_name(),
+            aliases
+        );
     }
     println!();
     println!("Render styles (--style <mode>):");
@@ -225,19 +230,28 @@ fn print_registered_models() {
     println!("Color palettes (--palette <id>):");
     for palette in all_palettes() {
         let aliases = palette.aliases().join(", ");
-        println!("  {:<12} {} [aliases: {}]", palette.id(), palette.display_name(), aliases);
+        println!(
+            "  {:<12} {} [aliases: {}]",
+            palette.id(),
+            palette.display_name(),
+            aliases
+        );
     }
     println!();
     println!("External meshes:");
-    println!("  --obj <file.obj>        Load any Wavefront OBJ (+ .mtl) mesh (or pass <file.obj> directly)");
+    println!(
+        "  --obj <file.obj>        Load any Wavefront OBJ (+ .mtl) mesh (or pass <file.obj> directly)"
+    );
     println!("  --export-obj <file.obj> Export selected model to Wavefront OBJ + MTL");
     println!();
     println!("Interactive controls:");
-    println!("  --fps <1..120>          Target terminal framerate (default: {})", DEFAULT_TARGET_FPS);
+    println!("  --fps <1..120>          Target terminal framerate (default: {DEFAULT_TARGET_FPS})");
     println!("  --speed <rad/s>         Turntable rotation speed");
     println!();
     println!("Static exports:");
-    println!("  --snapshot <deg> --size <WxH> [--export-png <file.png> | --export-svg <file.svg> | --svg] [--transparent]");
+    println!(
+        "  --snapshot <deg> --size <WxH> [--export-png <file.png> | --export-svg <file.svg> | --svg] [--transparent]"
+    );
 }
 
 /// Runs the interactive 360-degree terminal animation loop using any `FramePresenter`.
@@ -304,8 +318,8 @@ fn run_interactive(
         }
 
         let elapsed = frame_start.elapsed();
-        if elapsed < frame_budget {
-            thread::sleep(frame_budget - elapsed);
+        if let Some(remaining) = frame_budget.checked_sub(elapsed) {
+            thread::sleep(remaining);
         }
     }
 
@@ -323,17 +337,14 @@ fn main() -> io::Result<()> {
 
     let model: Box<dyn AsciiModel> = if let Some(obj_path) = &cfg.obj_path {
         Box::new(ObjModel::new(obj_path))
+    } else if let Some(m) = models::find_model(&cfg.model_name) {
+        m
     } else {
-        match models::find_model(&cfg.model_name) {
-            Some(m) => m,
-            None => {
-                eprintln!(
-                    "Unknown model '{}'. Use --list to inspect available models.",
-                    cfg.model_name
-                );
-                std::process::exit(1);
-            }
-        }
+        eprintln!(
+            "Unknown model '{}'. Use --list to inspect available models.",
+            cfg.model_name
+        );
+        std::process::exit(1);
     };
 
     let mesh = model.build_mesh();
@@ -381,7 +392,15 @@ fn main() -> io::Result<()> {
         };
 
         let mut rasterizer = Rasterizer::new(w, h, mesh.vertices.len(), aspect);
-        rasterizer.render_frame(model.as_ref(), &mesh, deg.to_radians(), tilt_x, scale, 0.0, 0.0);
+        rasterizer.render_frame(
+            model.as_ref(),
+            &mesh,
+            deg.to_radians(),
+            tilt_x,
+            scale,
+            0.0,
+            0.0,
+        );
 
         if let Some(png_path) = &cfg.export_png {
             let rgba = SolidPresenter::format_rgba(&rasterizer.framebuffer, cfg.svg_transparent);

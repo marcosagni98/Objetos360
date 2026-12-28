@@ -34,7 +34,7 @@ pub fn write_rgba_png(path: &Path, width: usize, height: usize, rgba: &[u8]) -> 
     ihdr[10] = 0; // Compression method
     ihdr[11] = 0; // Filter method
     ihdr[12] = 0; // Interlace method
-    write_chunk(&mut out, b"IHDR", &ihdr)?;
+    write_chunk(&mut out, *b"IHDR", &ihdr)?;
 
     let row_bytes = width * 4;
     let mut raw_scanlines = Vec::with_capacity(height * (row_bytes + 1));
@@ -45,8 +45,8 @@ pub fn write_rgba_png(path: &Path, width: usize, height: usize, rgba: &[u8]) -> 
     }
 
     let zlib_stream = encode_stored_zlib(&raw_scanlines);
-    write_chunk(&mut out, b"IDAT", &zlib_stream)?;
-    write_chunk(&mut out, b"IEND", &[])?;
+    write_chunk(&mut out, *b"IDAT", &zlib_stream)?;
+    write_chunk(&mut out, *b"IEND", &[])?;
     out.flush()
 }
 
@@ -68,7 +68,7 @@ fn encode_stored_zlib(data: &[u8]) -> Vec<u8> {
         let mut offset = 0usize;
         while offset < data.len() {
             let chunk_len = (data.len() - offset).min(MAX_BLOCK);
-            let is_final = if offset + chunk_len >= data.len() { 1u8 } else { 0u8 };
+            let is_final = u8::from(offset + chunk_len >= data.len());
             let len_u16 = chunk_len as u16;
             let nlen_u16 = !len_u16;
 
@@ -86,19 +86,19 @@ fn encode_stored_zlib(data: &[u8]) -> Vec<u8> {
 }
 
 /// Writes a single PNG chunk with length prefix, 4-byte type tag, payload, and CRC-32 checksum.
-fn write_chunk(out: &mut impl Write, tag: &[u8; 4], data: &[u8]) -> io::Result<()> {
+fn write_chunk(out: &mut impl Write, tag: [u8; 4], data: &[u8]) -> io::Result<()> {
     out.write_all(&(data.len() as u32).to_be_bytes())?;
-    out.write_all(tag)?;
+    out.write_all(&tag)?;
     out.write_all(data)?;
     let crc = crc32_chunk(tag, data);
     out.write_all(&crc.to_be_bytes())
 }
 
 /// Computes the IEEE 802.3 CRC-32 over a PNG chunk type tag followed by its payload.
-fn crc32_chunk(tag: &[u8; 4], data: &[u8]) -> u32 {
+fn crc32_chunk(tag: [u8; 4], data: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFF_u32;
     for &b in tag.iter().chain(data.iter()) {
-        crc ^= b as u32;
+        crc ^= u32::from(b);
         for _ in 0..8 {
             let mask = (crc & 1).wrapping_neg();
             crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
@@ -113,7 +113,7 @@ fn adler32(data: &[u8]) -> u32 {
     let mut s1 = 1u32;
     let mut s2 = 0u32;
     for &b in data {
-        s1 = (s1 + b as u32) % MOD_ADLER;
+        s1 = (s1 + u32::from(b)) % MOD_ADLER;
         s2 = (s2 + s1) % MOD_ADLER;
     }
     (s2 << 16) | s1
@@ -131,11 +131,10 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let path = std::env::temp_dir().join(format!("rast3d_png_test_{}.png", nanos));
+        let path = std::env::temp_dir().join(format!("rast3d_png_test_{nanos}.png"));
 
         let rgba = vec![
-            255, 0, 0, 255, 0, 255, 0, 255,
-            0, 0, 255, 255, 255, 255, 255, 128,
+            255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 128,
         ];
         write_rgba_png(&path, 2, 2, &rgba).unwrap();
         let bytes = std::fs::read(&path).unwrap();

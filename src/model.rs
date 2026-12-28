@@ -4,7 +4,7 @@ use crate::mesh::Mesh;
 /// Contract implemented by every procedural 3D ASCII sculpture registered in the CLI.
 pub trait AsciiModel {
     /// Returns the primary CLI identifier used with `--model <id>`.
-    fn id(&self) -> &'static str;
+    fn id(&self) -> &str;
 
     /// Returns accepted CLI aliases (e.g., Spanish/English equivalents).
     fn aliases(&self) -> &'static [&'static str] {
@@ -12,7 +12,7 @@ pub trait AsciiModel {
     }
 
     /// Returns the human-readable model title displayed in the terminal status bar.
-    fn display_name(&self) -> &'static str;
+    fn display_name(&self) -> &str;
 
     /// Returns the default X-axis pitch tilt in radians.
     fn default_tilt_x(&self) -> f32 {
