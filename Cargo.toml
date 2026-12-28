@@ -1,5 +1,5 @@
 [package]
-name = "cervantes_ascii_3d"
+name = "generador360"
 version = "0.1.0"
 edition = "2021"
 description = "Zero-dependency extensible 3D CPU-rasterized ASCII/ANSI renderer (Cervantes, La Mancha Windmill, and custom models)"

@@ -2,34 +2,46 @@ mod math;
 mod mesh;
 mod model;
 mod models;
+mod obj;
+mod palettes;
 mod platform;
-mod renderer;
+mod png;
+mod render;
 
 use std::env;
 use std::f32::consts::PI;
 use std::fs;
 use std::io::{self, Write};
+use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::mesh::Mesh;
 use crate::model::AsciiModel;
+use crate::obj::ObjModel;
+use crate::palettes::thermal::ThermalPalette;
+use crate::palettes::{all_palettes, find_palette};
 use crate::platform::{terminal_size, TerminalGuard, RUNNING};
-use crate::renderer::{RenderStyle, Renderer, WeightPalette};
+use crate::render::ascii::AsciiPresenter;
+use crate::render::solid::SolidPresenter;
+use crate::render::weights::WeightsPresenter;
+use crate::render::{FramePresenter, Rasterizer};
 
 const DEFAULT_USE_COLOR: bool = true;
 const DEFAULT_ROTATION_SPEED: f32 = 0.85;
 const DEFAULT_PART_SPEED: f32 = 1.15;
-const TARGET_FPS: u64 = 45;
+const DEFAULT_TARGET_FPS: u64 = 24;
 
 /// Runtime rendering configuration parsed from command-line flags.
 struct Config {
     model_name: String,
+    obj_path: Option<String>,
     list_models: bool,
-    style: RenderStyle,
-    palette: WeightPalette,
+    style_name: String,
+    palette_name: String,
     use_color: bool,
+    fps: u64,
     rotation_speed: f32,
     part_speed: f32,
     scale_override: Option<f32>,
@@ -37,6 +49,8 @@ struct Config {
     snapshot_deg: Option<f32>,
     snapshot_size: Option<(usize, usize)>,
     export_svg: Option<String>,
+    export_png: Option<String>,
+    export_obj: Option<String>,
     svg_stdout: bool,
     svg_transparent: bool,
 }
@@ -45,10 +59,12 @@ struct Config {
 fn parse_args() -> Config {
     let mut cfg = Config {
         model_name: String::from("cervantes"),
+        obj_path: None,
         list_models: false,
-        style: RenderStyle::Ascii,
-        palette: WeightPalette::Thermal,
+        style_name: String::from("ascii"),
+        palette_name: String::from("thermal"),
         use_color: DEFAULT_USE_COLOR,
+        fps: DEFAULT_TARGET_FPS,
         rotation_speed: DEFAULT_ROTATION_SPEED,
         part_speed: DEFAULT_PART_SPEED,
         scale_override: None,
@@ -56,34 +72,47 @@ fn parse_args() -> Config {
         snapshot_deg: None,
         snapshot_size: None,
         export_svg: None,
+        export_png: None,
+        export_obj: None,
         svg_stdout: false,
         svg_transparent: false,
     };
 
+    let mut style_explicit = false;
     let mut args = env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--model" | "-m" => {
                 if let Some(name) = args.next() {
-                    cfg.model_name = name;
+                    if name.to_ascii_lowercase().ends_with(".obj") {
+                        cfg.obj_path = Some(name);
+                    } else {
+                        cfg.model_name = name;
+                    }
+                }
+            }
+            "--obj" => {
+                if let Some(path) = args.next() {
+                    cfg.obj_path = Some(path);
                 }
             }
             "--style" | "-s" => {
                 if let Some(val) = args.next() {
-                    cfg.style = match val.to_ascii_lowercase().as_str() {
-                        "weights" | "weight" | "matrix" | "tensor" | "pesos" | "blocks" => {
-                            RenderStyle::Weights
-                        }
-                        _ => RenderStyle::Ascii,
-                    };
+                    cfg.style_name = val;
+                    style_explicit = true;
                 }
             }
-            "--weights" | "--pesos" | "--matrix" => cfg.style = RenderStyle::Weights,
+            "--weights" | "--pesos" | "--matrix" => {
+                cfg.style_name = String::from("weights");
+                style_explicit = true;
+            }
+            "--solid" | "--clean" | "--limpio" => {
+                cfg.style_name = String::from("solid");
+                style_explicit = true;
+            }
             "--palette" | "-p" => {
                 if let Some(val) = args.next() {
-                    if let Some(p) = WeightPalette::from_str(&val) {
-                        cfg.palette = p;
-                    }
+                    cfg.palette_name = val;
                 }
             }
             "--list" | "-l" => cfg.list_models = true,
@@ -92,6 +121,11 @@ fn parse_args() -> Config {
             "--speed" => {
                 if let Some(v) = args.next().and_then(|s| s.parse::<f32>().ok()) {
                     cfg.rotation_speed = v;
+                }
+            }
+            "--fps" => {
+                if let Some(v) = args.next().and_then(|s| s.parse::<u64>().ok()) {
+                    cfg.fps = v.clamp(1, 120);
                 }
             }
             "--blade-speed" | "--part-speed" => {
@@ -118,7 +152,7 @@ fn parse_args() -> Config {
                 if let Some(v) = args.next() {
                     if let Some((ws, hs)) = v.split_once('x') {
                         if let (Ok(w), Ok(h)) = (ws.parse::<usize>(), hs.parse::<usize>()) {
-                            cfg.snapshot_size = Some((w.clamp(16, 400), h.clamp(12, 240)));
+                            cfg.snapshot_size = Some((w.clamp(16, 2048), h.clamp(12, 2048)));
                         }
                     }
                 }
@@ -126,22 +160,56 @@ fn parse_args() -> Config {
             "--export-svg" => {
                 if let Some(path) = args.next() {
                     cfg.export_svg = Some(path);
-                    cfg.style = RenderStyle::Weights;
+                    if !style_explicit {
+                        cfg.style_name = String::from("weights");
+                    }
+                }
+            }
+            "--export-png" => {
+                if let Some(path) = args.next() {
+                    cfg.export_png = Some(path);
+                    if !style_explicit {
+                        cfg.style_name = String::from("solid");
+                    }
+                }
+            }
+            "--export-obj" => {
+                if let Some(path) = args.next() {
+                    cfg.export_obj = Some(path);
                 }
             }
             "--svg" => {
                 cfg.svg_stdout = true;
-                cfg.style = RenderStyle::Weights;
+                if !style_explicit {
+                    cfg.style_name = String::from("weights");
+                }
             }
             "--transparent" => cfg.svg_transparent = true,
-            _ => {}
+            _ => {
+                if !arg.starts_with('-') && arg.to_ascii_lowercase().ends_with(".obj") {
+                    cfg.obj_path = Some(arg);
+                }
+            }
         }
     }
 
     cfg
 }
 
-/// Prints all registered 3D models and available rendering styles to stdout.
+/// Instantiates the concrete `FramePresenter` strategy selected by CLI options.
+fn build_presenter(cfg: &Config) -> Box<dyn FramePresenter> {
+    match cfg.style_name.to_ascii_lowercase().as_str() {
+        "weights" | "weight" | "matrix" | "tensor" | "pesos" | "blocks" => {
+            let palette = find_palette(&cfg.palette_name)
+                .unwrap_or_else(|| Box::new(ThermalPalette));
+            Box::new(WeightsPresenter::new(palette.as_ref(), cfg.use_color))
+        }
+        "solid" | "clean" | "limpio" | "rgb" | "color" => Box::new(SolidPresenter),
+        _ => Box::new(AsciiPresenter::new(cfg.use_color)),
+    }
+}
+
+/// Prints all registered 3D models, render styles, palettes, and CLI flags to stdout.
 fn print_registered_models() {
     println!("Available 3D models (--model <id>):");
     for model in models::all_models() {
@@ -151,38 +219,54 @@ fn print_registered_models() {
     println!();
     println!("Render styles (--style <mode>):");
     println!("  ascii        Classic shaded ASCII characters (default)");
-    println!("  weights      Neural weight-matrix square tiles 00..99 (--palette thermal | cobalt)");
+    println!("  solid        Clean shaded RGB surface without ASCII or weight digits (--solid)");
+    println!("  weights      Neural weight-matrix square tiles 00..99 (--weights)");
+    println!();
+    println!("Color palettes (--palette <id>):");
+    for palette in all_palettes() {
+        let aliases = palette.aliases().join(", ");
+        println!("  {:<12} {} [aliases: {}]", palette.id(), palette.display_name(), aliases);
+    }
+    println!();
+    println!("External meshes:");
+    println!("  --obj <file.obj>        Load any Wavefront OBJ (+ .mtl) mesh (or pass <file.obj> directly)");
+    println!("  --export-obj <file.obj> Export selected model to Wavefront OBJ + MTL");
+    println!();
+    println!("Interactive controls:");
+    println!("  --fps <1..120>          Target terminal framerate (default: {})", DEFAULT_TARGET_FPS);
+    println!("  --speed <rad/s>         Turntable rotation speed");
     println!();
     println!("Static exports:");
-    println!("  --snapshot <deg> --size <WxH> [--export-svg <file.svg> | --svg] [--transparent]");
+    println!("  --snapshot <deg> --size <WxH> [--export-png <file.png> | --export-svg <file.svg> | --svg] [--transparent]");
 }
 
-/// Computes effective framebuffer grid dimensions from terminal dimensions for the active render style.
-fn grid_dims_for_terminal(term_w: usize, term_h: usize, style: RenderStyle) -> (usize, usize) {
-    let h = term_h.saturating_sub(1).max(10);
-    let w = match style {
-        RenderStyle::Ascii => term_w.max(20),
-        RenderStyle::Weights => (term_w / 2).max(12),
-    };
-    (w, h)
-}
-
-/// Runs the interactive 360-degree terminal animation loop in either ASCII or Weight-Matrix mode.
-fn run_interactive(model: &dyn AsciiModel, mesh: &Mesh, cfg: &Config) -> io::Result<()> {
+/// Runs the interactive 360-degree terminal animation loop using any `FramePresenter`.
+fn run_interactive(
+    model: &dyn AsciiModel,
+    mesh: &Mesh,
+    presenter: &dyn FramePresenter,
+    cfg: &Config,
+) -> io::Result<()> {
     let _guard = TerminalGuard::enter()?;
     let (init_w, init_h) = terminal_size().unwrap_or((160, 56));
-    let (mut render_w, mut render_h) = grid_dims_for_terminal(init_w, init_h, cfg.style);
+    let (mut render_w, mut render_h) = presenter.terminal_grid_dims(init_w, init_h);
 
-    let aspect = Renderer::aspect_for(cfg.style, false);
-    let mut renderer = Renderer::new(render_w, render_h, mesh.vertices.len(), aspect);
+    let aspect = presenter.aspect_ratio(false);
+    let mut rasterizer = Rasterizer::new(render_w, render_h, mesh.vertices.len(), aspect);
     let mut stdout = io::stdout();
 
     let tilt_x = cfg.tilt_override.unwrap_or_else(|| model.default_tilt_x());
     let scale = cfg.scale_override.unwrap_or_else(|| model.default_scale());
+    let status = format!(
+        " {} | Mode: {} @ {} FPS | Ctrl+C to exit",
+        model.display_name(),
+        presenter.mode_label(),
+        cfg.fps
+    );
 
     let mut angle_y = 0.0_f32;
     let mut elapsed_secs = 0.0_f32;
-    let frame_budget = Duration::from_millis(1000 / TARGET_FPS);
+    let frame_budget = Duration::from_secs_f64(1.0 / (cfg.fps as f64));
     let mut last_tick = Instant::now();
 
     while RUNNING.load(Ordering::SeqCst) {
@@ -192,18 +276,18 @@ fn run_interactive(model: &dyn AsciiModel, mesh: &Mesh, cfg: &Config) -> io::Res
         elapsed_secs += dt;
 
         if let Some((tw, th)) = terminal_size() {
-            let (new_w, new_h) = grid_dims_for_terminal(tw, th, cfg.style);
+            let (new_w, new_h) = presenter.terminal_grid_dims(tw, th);
             if new_w != render_w || new_h != render_h {
                 render_w = new_w;
                 render_h = new_h;
-                renderer.resize(render_w, render_h);
+                rasterizer.resize(render_w, render_h);
                 stdout.write_all(b"\x1b[2J\x1b[H")?;
             }
         }
 
         angle_y = (angle_y + cfg.rotation_speed * dt).rem_euclid(2.0 * PI);
 
-        renderer.render_frame(
+        rasterizer.render_frame(
             model,
             mesh,
             angle_y,
@@ -213,26 +297,11 @@ fn run_interactive(model: &dyn AsciiModel, mesh: &Mesh, cfg: &Config) -> io::Res
             cfg.part_speed,
         );
 
-        let mode_label = match (cfg.style, cfg.palette, cfg.use_color) {
-            (RenderStyle::Ascii, _, true) => "ASCII TrueColor",
-            (RenderStyle::Ascii, _, false) => "Pure ASCII",
-            (RenderStyle::Weights, WeightPalette::Thermal, true) => "Weights Thermal",
-            (RenderStyle::Weights, WeightPalette::Cobalt, true) => "Weights Cobalt",
-            (RenderStyle::Weights, _, false) => "Weights Mono",
-        };
-        let status = format!(
-            " {} | Mode: {} | Ctrl+C to exit",
-            model.display_name(),
-            mode_label
-        );
-        let frame = match cfg.style {
-            RenderStyle::Ascii => renderer.format_ascii_frame(cfg.use_color, Some(&status)),
-            RenderStyle::Weights => {
-                renderer.format_weights_frame(cfg.palette, cfg.use_color, Some(&status))
-            }
-        };
-        stdout.write_all(frame.as_bytes())?;
-        stdout.flush()?;
+        let frame = presenter.format_terminal(&mut rasterizer.framebuffer, Some(&status));
+        if frame.len() > 16 {
+            stdout.write_all(frame.as_bytes())?;
+            stdout.flush()?;
+        }
 
         let elapsed = frame_start.elapsed();
         if elapsed < frame_budget {
@@ -243,7 +312,7 @@ fn run_interactive(model: &dyn AsciiModel, mesh: &Mesh, cfg: &Config) -> io::Res
     Ok(())
 }
 
-/// Application entry point: resolves the selected 3D model and launches interactive, snapshot, or SVG rendering.
+/// Application entry point: resolves the selected 3D model and launches interactive, snapshot, PNG, or SVG rendering.
 fn main() -> io::Result<()> {
     let cfg = parse_args();
 
@@ -252,49 +321,89 @@ fn main() -> io::Result<()> {
         return Ok(());
     }
 
-    let model = match models::find_model(&cfg.model_name) {
-        Some(m) => m,
-        None => {
-            eprintln!("Unknown model '{}'. Use --list to inspect available models.", cfg.model_name);
-            std::process::exit(1);
+    let model: Box<dyn AsciiModel> = if let Some(obj_path) = &cfg.obj_path {
+        Box::new(ObjModel::new(obj_path))
+    } else {
+        match models::find_model(&cfg.model_name) {
+            Some(m) => m,
+            None => {
+                eprintln!(
+                    "Unknown model '{}'. Use --list to inspect available models.",
+                    cfg.model_name
+                );
+                std::process::exit(1);
+            }
         }
     };
 
     let mesh = model.build_mesh();
 
+    if let Some(obj_out) = &cfg.export_obj {
+        let out_path = Path::new(obj_out);
+        obj::export_mesh_to_obj(model.id(), &mesh, out_path)?;
+        let mtl_out = out_path.with_extension("mtl");
+        eprintln!(
+            "Exported {} ({} vertices, {} triangles) -> {} + {}",
+            model.id(),
+            mesh.vertices.len(),
+            mesh.indices.len(),
+            out_path.display(),
+            mtl_out.display()
+        );
+        if cfg.snapshot_deg.is_none()
+            && cfg.export_svg.is_none()
+            && cfg.export_png.is_none()
+            && !cfg.svg_stdout
+        {
+            return Ok(());
+        }
+    }
+
+    let presenter = build_presenter(&cfg);
     let is_svg_export = cfg.export_svg.is_some() || cfg.svg_stdout;
-    if cfg.snapshot_deg.is_some() || is_svg_export {
+    let is_png_export = cfg.export_png.is_some();
+    let is_image_export = is_svg_export || is_png_export;
+
+    if cfg.snapshot_deg.is_some() || is_image_export {
         let deg = cfg.snapshot_deg.unwrap_or(24.0);
-        let default_size = match cfg.style {
-            RenderStyle::Ascii => (140, 56),
-            RenderStyle::Weights => (96, 96),
+        let default_size = if is_png_export {
+            (640, 640)
+        } else {
+            presenter.default_snapshot_size(is_svg_export)
         };
         let (w, h) = cfg.snapshot_size.unwrap_or(default_size);
         let tilt_x = cfg.tilt_override.unwrap_or_else(|| model.default_tilt_x());
         let scale = cfg.scale_override.unwrap_or_else(|| model.default_scale());
-        let aspect = Renderer::aspect_for(cfg.style, is_svg_export);
+        let aspect = if is_png_export {
+            SolidPresenter.aspect_ratio(true)
+        } else {
+            presenter.aspect_ratio(is_image_export)
+        };
 
-        let mut renderer = Renderer::new(w, h, mesh.vertices.len(), aspect);
-        renderer.render_frame(model.as_ref(), &mesh, deg.to_radians(), tilt_x, scale, 0.0, 0.0);
+        let mut rasterizer = Rasterizer::new(w, h, mesh.vertices.len(), aspect);
+        rasterizer.render_frame(model.as_ref(), &mesh, deg.to_radians(), tilt_x, scale, 0.0, 0.0);
+
+        if let Some(png_path) = &cfg.export_png {
+            let rgba = SolidPresenter::format_rgba(&rasterizer.framebuffer, cfg.svg_transparent);
+            png::write_rgba_png(Path::new(png_path), w, h, &rgba)?;
+            return Ok(());
+        }
 
         if let Some(svg_path) = &cfg.export_svg {
-            let svg = renderer.format_weights_svg(cfg.palette, cfg.svg_transparent, true);
+            let svg = presenter.format_svg(&rasterizer.framebuffer, cfg.svg_transparent, true);
             fs::write(svg_path, svg)?;
             return Ok(());
         }
 
         if cfg.svg_stdout {
-            let svg = renderer.format_weights_svg(cfg.palette, cfg.svg_transparent, true);
+            let svg = presenter.format_svg(&rasterizer.framebuffer, cfg.svg_transparent, true);
             let mut stdout = io::stdout();
             stdout.write_all(svg.as_bytes())?;
             stdout.flush()?;
             return Ok(());
         }
 
-        let frame = match cfg.style {
-            RenderStyle::Ascii => renderer.format_ascii_frame(cfg.use_color, None),
-            RenderStyle::Weights => renderer.format_weights_frame(cfg.palette, cfg.use_color, None),
-        };
+        let frame = presenter.format_terminal(&mut rasterizer.framebuffer, None);
         let mut stdout = io::stdout();
         stdout.write_all(frame.as_bytes())?;
         stdout.write_all(b"\n")?;
@@ -302,5 +411,5 @@ fn main() -> io::Result<()> {
         return Ok(());
     }
 
-    run_interactive(model.as_ref(), &mesh, &cfg)
+    run_interactive(model.as_ref(), &mesh, presenter.as_ref(), &cfg)
 }

@@ -1,0 +1,170 @@
+use std::fmt::Write as _;
+
+use super::solid::SolidPresenter;
+use super::{quantize_term_rgb, FramePresenter, Framebuffer, Pixel};
+
+const ASCII_CHAR_ASPECT: f32 = 2.05;
+
+/// Renders rasterized frames as shaded ASCII characters with optional TrueColor ANSI output.
+pub struct AsciiPresenter {
+    use_color: bool,
+}
+
+impl AsciiPresenter {
+    /// Creates a new ASCII presenter with configurable TrueColor support.
+    pub fn new(use_color: bool) -> Self {
+        Self { use_color }
+    }
+}
+
+/// Checks whether two ASCII cells produce identical terminal output under the active color setting.
+#[inline]
+fn ascii_cells_equal(a: Pixel, b: Pixel, use_color: bool) -> bool {
+    if !a.filled && !b.filled {
+        return true;
+    }
+    if a.filled != b.filled || a.ch != b.ch {
+        return false;
+    }
+    !use_color || quantize_term_rgb(a.rgb) == quantize_term_rgb(b.rgb)
+}
+
+impl FramePresenter for AsciiPresenter {
+    /// Returns the human-readable ASCII mode label.
+    fn mode_label(&self) -> String {
+        if self.use_color {
+            String::from("ASCII TrueColor")
+        } else {
+            String::from("Pure ASCII")
+        }
+    }
+
+    /// Returns the character cell aspect ratio for classic 1-column ASCII output.
+    fn aspect_ratio(&self, _is_image_export: bool) -> f32 {
+        ASCII_CHAR_ASPECT
+    }
+
+    /// Computes framebuffer dimensions matching 1 terminal column per character cell.
+    fn terminal_grid_dims(&self, term_w: usize, term_h: usize) -> (usize, usize) {
+        (term_w.max(20), term_h.saturating_sub(1).max(10))
+    }
+
+    /// Returns the default static snapshot resolution for ASCII mode.
+    fn default_snapshot_size(&self, _is_svg_export: bool) -> (usize, usize) {
+        (140, 56)
+    }
+
+    /// Serializes the framebuffer as ASCII/ANSI text, diffing dirty row spans in interactive mode.
+    fn format_terminal<'a>(&self, fb: &'a mut Framebuffer, status_line: Option<&str>) -> &'a str {
+        fb.output_buf.clear();
+        let interactive = status_line.is_some();
+
+        if interactive {
+            fb.output_buf.push_str("\x1b[?2026h");
+            let mut last_rgb: Option<(u8, u8, u8)> = None;
+
+            for y in 0..fb.height {
+                let row_start = y * fb.width;
+                let (mut span_start, mut span_end) = (usize::MAX, 0usize);
+
+                for x in 0..fb.width {
+                    let cur = fb.pixels[row_start + x];
+                    let dirty = if fb.has_prev_frame {
+                        !ascii_cells_equal(cur, fb.prev_pixels[row_start + x], self.use_color)
+                    } else {
+                        cur.filled
+                    };
+                    if dirty {
+                        span_start = span_start.min(x);
+                        span_end = x;
+                    }
+                }
+
+                if span_start == usize::MAX {
+                    continue;
+                }
+
+                let _ = write!(fb.output_buf, "\x1b[{};{}H", y + 1, span_start + 1);
+                for x in span_start..=span_end {
+                    let px = fb.pixels[row_start + x];
+                    if !px.filled {
+                        fb.output_buf.push(' ');
+                        continue;
+                    }
+                    if self.use_color {
+                        let qrgb = quantize_term_rgb(px.rgb);
+                        if last_rgb != Some(qrgb) {
+                            let _ = write!(
+                                fb.output_buf,
+                                "\x1b[38;2;{};{};{}m",
+                                qrgb.0, qrgb.1, qrgb.2
+                            );
+                            last_rgb = Some(qrgb);
+                        }
+                    }
+                    fb.output_buf.push(px.ch as char);
+                }
+            }
+
+            if self.use_color && last_rgb.is_some() {
+                fb.output_buf.push_str("\x1b[0m");
+            }
+
+            if !fb.has_prev_frame {
+                if let Some(status) = status_line {
+                    let truncated: String = status.chars().take(fb.width).collect();
+                    let _ = write!(
+                        fb.output_buf,
+                        "\x1b[{};1H\x1b[38;2;150;150;160m{:<width$}\x1b[0m",
+                        fb.height + 1,
+                        truncated,
+                        width = fb.width
+                    );
+                }
+            }
+
+            fb.output_buf.push_str("\x1b[?2026l");
+            fb.commit_diff();
+            return &fb.output_buf;
+        }
+
+        let mut last_rgb: Option<(u8, u8, u8)> = None;
+        for y in 0..fb.height {
+            let row_start = y * fb.width;
+            for x in 0..fb.width {
+                let px = fb.pixels[row_start + x];
+                if !px.filled {
+                    fb.output_buf.push(' ');
+                    continue;
+                }
+                if self.use_color {
+                    let qrgb = quantize_term_rgb(px.rgb);
+                    if last_rgb != Some(qrgb) {
+                        let _ = write!(
+                            fb.output_buf,
+                            "\x1b[38;2;{};{};{}m",
+                            qrgb.0, qrgb.1, qrgb.2
+                        );
+                        last_rgb = Some(qrgb);
+                    }
+                }
+                fb.output_buf.push(px.ch as char);
+            }
+
+            if self.use_color && last_rgb.is_some() {
+                fb.output_buf.push_str("\x1b[0m");
+                last_rgb = None;
+            }
+            if y + 1 < fb.height {
+                fb.output_buf.push_str("\r\n");
+            }
+        }
+
+        &fb.output_buf
+    }
+
+    /// Delegates SVG export for ASCII mode to clean solid vector spans.
+    fn format_svg(&self, fb: &Framebuffer, transparent_bg: bool, crop_to_bounds: bool) -> String {
+        SolidPresenter.format_svg(fb, transparent_bg, crop_to_bounds)
+    }
+}

@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "cervantes_ascii_3d"
+name = "generador360"
 version = "0.1.0"
