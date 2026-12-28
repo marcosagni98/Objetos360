@@ -1,6 +1,5 @@
 use std::fmt::Write as _;
 
-use super::solid::SolidPresenter;
 use super::{quantize_term_rgb, FramePresenter, Framebuffer, Pixel};
 
 const ASCII_CHAR_ASPECT: f32 = 2.05;
@@ -163,8 +162,67 @@ impl FramePresenter for AsciiPresenter {
         &fb.output_buf
     }
 
-    /// Delegates SVG export for ASCII mode to clean solid vector spans.
+    /// Exports the framebuffer as a self-contained monospace ASCII art SVG.
     fn format_svg(&self, fb: &Framebuffer, transparent_bg: bool, crop_to_bounds: bool) -> String {
-        SolidPresenter.format_svg(fb, transparent_bg, crop_to_bounds)
+        let (x0, x1, y0, y1) = fb.filled_bounds(crop_to_bounds);
+        let cols = (x1 - x0).max(1);
+        let rows = (y1 - y0).max(1);
+
+        let cell_w = 8.0_f32;
+        let cell_h = cell_w * ASCII_CHAR_ASPECT;
+        let pad = 12.0_f32;
+        let svg_w = pad * 2.0 + (cols as f32) * cell_w;
+        let svg_h = pad * 2.0 + (rows as f32) * cell_h;
+
+        let mut svg = String::with_capacity(cols * rows * 40);
+        let _ = write!(
+            svg,
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {:.1} {:.1}\" shape-rendering=\"geometricPrecision\">\n",
+            svg_w, svg_h
+        );
+        if !transparent_bg {
+            svg.push_str("  <rect width=\"100%\" height=\"100%\" fill=\"#0E1015\"/>\n");
+        }
+        svg.push_str(
+            "  <g font-family=\"'JetBrains Mono', Consolas, 'Courier New', monospace\" font-size=\"13.5\" font-weight=\"600\" text-anchor=\"middle\" dominant-baseline=\"central\">\n",
+        );
+
+        for y in y0..y1 {
+            let row = y * fb.width;
+            let ty = pad + ((y - y0) as f32 + 0.5) * cell_h;
+            for x in x0..x1 {
+                let px = fb.pixels[row + x];
+                if !px.filled {
+                    continue;
+                }
+                let ch = px.ch as char;
+                if ch == ' ' {
+                    continue;
+                }
+                let tx = pad + ((x - x0) as f32 + 0.5) * cell_w;
+                let (r, g, b) = if self.use_color {
+                    quantize_term_rgb(px.rgb)
+                } else {
+                    (230, 232, 236)
+                };
+                let _ = write!(
+                    svg,
+                    "    <text x=\"{:.1}\" y=\"{:.1}\" fill=\"#{:02X}{:02X}{:02X}\">",
+                    tx, ty, r, g, b
+                );
+                match ch {
+                    '&' => svg.push_str("&amp;"),
+                    '<' => svg.push_str("&lt;"),
+                    '>' => svg.push_str("&gt;"),
+                    '"' => svg.push_str("&quot;"),
+                    '\'' => svg.push_str("&#39;"),
+                    _ => svg.push(ch),
+                }
+                svg.push_str("</text>\n");
+            }
+        }
+
+        svg.push_str("  </g>\n</svg>\n");
+        svg
     }
 }
