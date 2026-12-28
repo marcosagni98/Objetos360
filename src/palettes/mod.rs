@@ -4,6 +4,9 @@ pub mod thermal;
 use cobalt::CobaltPalette;
 use thermal::ThermalPalette;
 
+/// Single control stop `(position, (r, g, b))` along a color gradient ramp.
+pub type PaletteStop = (f32, (f32, f32, f32));
+
 /// Defines a named color ramp used to shade scalar surface intensities in `[0, 1]`.
 pub trait ColorPalette: Send + Sync {
     /// Returns the primary CLI identifier for this palette.
@@ -21,7 +24,7 @@ pub trait ColorPalette: Send + Sync {
     fn canvas_hex(&self) -> &'static str;
 
     /// Returns ordered `(t, (r, g, b))` control stops spanning `[0.0, 1.0]`.
-    fn stops(&self) -> &'static [(f32, (f32, f32, f32))];
+    fn stops(&self) -> &'static [PaletteStop];
 
     /// Returns whether high-luminance tiles should receive a subtle hairline border in SVG export.
     fn needs_light_stroke(&self) -> bool {
@@ -80,12 +83,9 @@ pub fn all_palettes() -> Vec<Box<dyn ColorPalette>> {
 /// Resolves a registered palette by primary ID or alias (case-insensitive).
 pub fn find_palette(query: &str) -> Option<Box<dyn ColorPalette>> {
     let needle = query.trim().to_ascii_lowercase();
-    for palette in all_palettes() {
-        if palette.id() == needle || palette.aliases().iter().any(|&a| a == needle) {
-            return Some(palette);
-        }
-    }
-    None
+    all_palettes()
+        .into_iter()
+        .find(|palette| palette.id() == needle || palette.aliases().iter().any(|&a| a == needle))
 }
 
 #[cfg(test)]

@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 
 use crate::palettes::{ColorPalette, PaletteLut};
 
-use super::{perceived_luminance, quantize_term_rgb, FramePresenter, Framebuffer, Pixel};
+use super::{FramePresenter, Framebuffer, Pixel, perceived_luminance, quantize_term_rgb};
 
 const WEIGHT_TERM_ASPECT: f32 = 1.02;
 const WEIGHT_SVG_ASPECT: f32 = 1.0;
@@ -216,15 +216,14 @@ impl FramePresenter for WeightsPresenter {
         let svg_h = pad * 2.0 + (rows as f32) * step - gap;
 
         let mut svg = String::with_capacity(cols * rows * 110);
-        let _ = write!(
+        let _ = writeln!(
             svg,
-            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {:.1} {:.1}\" shape-rendering=\"geometricPrecision\">\n",
-            svg_w, svg_h
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {svg_w:.1} {svg_h:.1}\" shape-rendering=\"geometricPrecision\">"
         );
         if !transparent_bg {
-            let _ = write!(
+            let _ = writeln!(
                 svg,
-                "  <rect width=\"100%\" height=\"100%\" fill=\"{}\"/>\n",
+                "  <rect width=\"100%\" height=\"100%\" fill=\"{}\"/>",
                 self.canvas_hex
             );
         }
@@ -257,9 +256,9 @@ impl FramePresenter for WeightsPresenter {
                     "    <rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" rx=\"1\" fill=\"#{:02X}{:02X}{:02X}\"{}/>",
                     rx, ry, cell, cell, bg.0, bg.1, bg.2, stroke
                 );
-                let _ = write!(
+                let _ = writeln!(
                     svg,
-                    "<text x=\"{:.1}\" y=\"{:.1}\" fill=\"{}\">{:02}</text>\n",
+                    "<text x=\"{:.1}\" y=\"{:.1}\" fill=\"{}\">{:02}</text>",
                     tx, ty, fg, px.weight
                 );
             }

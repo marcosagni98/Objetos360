@@ -31,7 +31,7 @@ pub struct CatalogModel {
 
 impl AsciiModel for CatalogModel {
     /// Returns the primary CLI identifier used with `--model <id>`.
-    fn id(&self) -> &'static str {
+    fn id(&self) -> &str {
         self.id
     }
 
@@ -41,7 +41,7 @@ impl AsciiModel for CatalogModel {
     }
 
     /// Returns the human-readable title displayed in the terminal status bar.
-    fn display_name(&self) -> &'static str {
+    fn display_name(&self) -> &str {
         self.display_name
     }
 
@@ -172,12 +172,9 @@ pub fn all_models() -> Vec<Box<dyn AsciiModel>> {
 /// Resolves a registered model by its primary CLI identifier or any accepted alias (case-insensitive).
 pub fn find_model(query: &str) -> Option<Box<dyn AsciiModel>> {
     let needle = query.trim().to_ascii_lowercase();
-    for model in all_models() {
-        if model.id() == needle || model.aliases().iter().any(|&alias| alias == needle) {
-            return Some(model);
-        }
-    }
-    None
+    all_models()
+        .into_iter()
+        .find(|model| model.id() == needle || model.aliases().iter().any(|&alias| alias == needle))
 }
 
 #[cfg(test)]

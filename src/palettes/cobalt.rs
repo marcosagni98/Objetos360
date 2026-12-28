@@ -1,6 +1,6 @@
-use super::ColorPalette;
+use super::{ColorPalette, PaletteStop};
 
-const COBALT_STOPS: &[(f32, (f32, f32, f32))] = &[
+const COBALT_STOPS: &[PaletteStop] = &[
     (0.00, (17.0, 28.0, 89.0)),
     (0.26, (43.0, 76.0, 230.0)),
     (0.54, (110.0, 135.0, 238.0)),
@@ -33,7 +33,7 @@ impl ColorPalette for CobaltPalette {
     }
 
     /// Returns the cobalt gradient control stops.
-    fn stops(&self) -> &'static [(f32, (f32, f32, f32))] {
+    fn stops(&self) -> &'static [PaletteStop] {
         COBALT_STOPS
     }
 
